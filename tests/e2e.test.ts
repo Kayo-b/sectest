@@ -74,8 +74,10 @@ publicRoutes:
     });
     expect(cliCode).toBe(1);
 
-    // Mutating DELETE must NEVER be called in prod stage
-    expect(mockServer.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    // Mutating DELETE and POST must NEVER be called in prod stage
+    expect(mockServer.requests.some((r) => r.method === 'DELETE' || r.method === 'POST')).toBe(
+      false,
+    );
 
     expect(
       await runCli(
@@ -106,7 +108,7 @@ publicRoutes:
     const cliText = cliLines.join('\n');
 
     const report = JSON.parse(jsonText) as RunReport;
-    expect(report.summary.skippedOperations).toBe(1);
+    expect(report.summary.skippedOperations).toBe(2);
 
     const ruleIds = new Set(report.findings.map((f) => f.ruleId));
     expect(ruleIds.has('auth.missing-credential')).toBe(true);

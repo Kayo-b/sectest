@@ -1,5 +1,5 @@
 import { READ_ONLY_METHODS, type SurfaceOperation, type TargetSurface } from '../surface/types.js';
-import type { AuthzConfig } from '../config/schema.js';
+import type { AuthzConfig, InputConfig } from '../config/schema.js';
 import { validateAuthzRulesAgainstSurface } from '../checks/authz/match.js';
 import { ProbeClient } from '../http/probe-client.js';
 import {
@@ -21,6 +21,7 @@ export interface EngineRunOptions {
   /** Explicit layers requested by user (undefined = all stage-compatible registered layers). */
   requestedLayers?: Layer[];
   authz?: AuthzConfig;
+  input?: InputConfig;
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;
   timeoutMs?: number;
@@ -165,6 +166,8 @@ export async function executeEngineRun(
       operations: runnableOperations,
       probeClient,
       authz: options.authz,
+      input: options.input,
+      explicitLayers: options.requestedLayers,
       credentialResolver: options.credentialResolver,
       pathParams: options.pathParams,
     });

@@ -3,6 +3,7 @@ import { discoverTargetSurface } from './surface/openapi.js';
 import { CredentialResolver } from './auth/resolver.js';
 import { BUILT_IN_AUTH_CHECKS } from './checks/auth/index.js';
 import { BUILT_IN_AUTHZ_CHECKS, validateAuthzRulesAgainstSurface } from './checks/authz/index.js';
+import { BUILT_IN_INPUT_CHECKS } from './checks/input/index.js';
 import { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
 import { PluginRegistry } from './engine/registry.js';
 import { executeEngineRun } from './engine/runner.js';
@@ -26,6 +27,7 @@ export { ProbeClient } from './http/probe-client.js';
 export { REDACTED, redactHeaders, redactText, redactUrl } from './http/redactor.js';
 export { BUILT_IN_AUTH_CHECKS } from './checks/auth/index.js';
 export { BUILT_IN_AUTHZ_CHECKS, validateAuthzRulesAgainstSurface } from './checks/authz/index.js';
+export { BUILT_IN_INPUT_CHECKS } from './checks/input/index.js';
 export { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
 export { BUILT_IN_REPORTERS } from './reporters/index.js';
 export { computeFingerprint } from './policy/fingerprint.js';
@@ -38,6 +40,9 @@ export function createDefaultRegistry(): PluginRegistry {
     registry.registerCheck(check);
   }
   for (const check of BUILT_IN_AUTHZ_CHECKS) {
+    registry.registerCheck(check);
+  }
+  for (const check of BUILT_IN_INPUT_CHECKS) {
     registry.registerCheck(check);
   }
   for (const inspector of BUILT_IN_PASSIVE_INSPECTORS) {
@@ -79,6 +84,7 @@ export async function runSectest(options: RunSectestOptions): Promise<RunReport>
     registry,
     requestedLayers: options.layers,
     authz: contract.authz,
+    input: contract.input,
     credentialResolver,
     pathParams: contract.pathParams,
     timeoutMs: contract.http.timeoutMs,

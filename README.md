@@ -8,9 +8,9 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 
 ## Scope
 
-### Implemented (Layer 1 + Layer 2 + Passive Hygiene)
-- **OpenAPI 3.0 / 3.1 surface discovery:** Resolves local `$ref` definitions, OpenAPI global/operation security inheritance, and deterministic path-parameter sentinels.
-- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (including `authz`), enforces strict TLS certificate verification, and disables automatic redirect following.
+### Implemented (Layer 1 + Layer 2 + Layer 3 + Passive Hygiene)
+- **OpenAPI 3.0 / 3.1 surface discovery:** Resolves local `$ref` definitions, OpenAPI global/operation security inheritance, parameter `maxLength` constraints, JSON `requestBody` schemas, and deterministic path-parameter sentinels.
+- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`), enforces strict TLS certificate verification, and disables automatic redirect following.
 - **Layer 1 auth boundary checks (`auth`, `prod-safe`):**
   - `auth.missing-credential` (`critical`) / `auth.error-on-unauthenticated` (`high`) / `auth.unexpected-unauthenticated-status` (`medium`)
   - `auth.empty-credential-accepted` (`critical`) — detects endpoints accepting empty or whitespace-only API keys or bearer/basic headers
@@ -24,14 +24,18 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
   - `authz.error-on-denied-access` (`high`) / `authz.unexpected-deny-status` (`medium`)
   - `authz.allowed-persona-denied` (`medium`) — detects expired/broken allow-persona tokens preventing false-negative passes
   - `authz.unmapped-operation` (`low`) — flags protected OpenAPI operations without an `authz.rules` entry
+- **Layer 3 schema-driven input boundaries (`input`, `test` stage only, bounded & deterministic):**
+  - `input.nul-byte-server-error` (`high`) / `input.nul-byte-accepted` (`medium`) — `%00` in path/query and `\u0000` in JSON string body fields
+  - `input.length-limit-server-error` (`high`) / `input.length-limit-missing` (`medium`) — oversized strings exceeding OpenAPI `maxLength` or `defaultMaxLength` ceiling
+  - `input.type-confusion-server-error` (`high`) / `input.type-confusion-accepted` (`medium`) — deterministic wrong types on typed params and JSON fields
+  - `input.probe-blocked-by-auth` (`low`) — flags when `input.persona` gets `401`/`403` before reaching validation
 - **Passive response hygiene (`hygiene`, zero extra requests):**
   - `hygiene.stack-trace-leak` (`medium`) — detects Node, Java, Python, Go, and SQL error traces
   - `hygiene.cors-wildcard-credentials` (`high`) — detects `*` / reflected untrusted `Origin` paired with `Access-Control-Allow-Credentials: true`
   - `hygiene.secret-in-response` (`high`) — detects leaked private keys, AWS keys, GitHub tokens, and unexpected JWTs with automatic `[REDACTED]` evidence masking
-- **CI policy & reporting:** Deterministic (and persona-discriminated) fingerprints, expiring baseline suppressions, configurable severity gate (`--fail-on`), exit codes (`0` pass, `1` finding above threshold, `2` config/guardrail/transport error), and `cli`, `json`, `junit`, and `sarif` (SARIF 2.1.0) outputs.
+- **CI policy & reporting:** Deterministic (and subject-discriminated) fingerprints, expiring baseline suppressions, configurable severity gate (`--fail-on`), exit codes (`0` pass, `1` finding above threshold, `2` config/guardrail/transport error), and `cli`, `json`, `junit`, and `sarif` (SARIF 2.1.0) outputs.
 
 ### Planned Roadmap
-- **Layer 3 (`input-boundary-probes`):** Schema-driven bounded probes for NUL bytes, oversized strings, and type confusion (test stage only).
 - **Phase 2+ Pluggable Packs:** Playwright browser checks (CSP, cookie flags, token storage), headless OWASP ZAP adapter fed by QA traffic, and future enterprise adapters.
 
 ### Out of Scope
@@ -121,6 +125,14 @@ authz:
         - persona: tenantB_admin
           classification: cross-tenant
 
+# Optional Layer 3 (test stage only; bounded & deterministic)
+input:
+  persona: tenantA_admin
+  defaultMaxLength: 16384
+  maxProbesPerOperation: 12
+  probes: [nul-byte, length-limit, type-confusion]
+  excludeOperations: []
+
 policy:
   failOn: high # critical | high | medium | low | info
 
@@ -145,11 +157,11 @@ TARGET_BASE_URL=https://api.example.com npx sectest run -c sectest.yaml --stage 
 Run against test stage and export CI artifacts:
 
 ```bash
-# Run Layer 1 + Layer 2 authorization matrix against test stage with SARIF 2.1.0 output
+# Run Layers 1, 2, and 3 against test stage with SARIF 2.1.0 output
 TARGET_BASE_URL=https://staging.example.com npx sectest run \
   -c sectest.yaml \
   --stage test \
-  --layers auth,authz,hygiene \
+  --layers auth,authz,input,hygiene \
   --fail-on high \
   --format sarif \
   -o results.sarif

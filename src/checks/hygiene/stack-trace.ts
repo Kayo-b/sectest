@@ -26,7 +26,7 @@ const STACK_TRACE_SIGNATURES: readonly SignatureRule[] = [
   },
   {
     label: 'SQL/database error leak',
-    pattern: /\bSQLSTATE\[[0-9A-Z]+\]|\b(?:PostgreSQL.*ERROR:|PG::[A-Za-z]+Error|MySQLSyntaxErrorException|SQLite3::SQLException|ORA-\d{5})\b/i,
+    pattern: /\bSQLSTATE\[[0-9A-Z]+\]|\bPostgreSQL[^\n]*ERROR:|\b(?:PG::[A-Za-z]+Error|MySQLSyntaxErrorException|SQLite3::SQLException|ORA-\d{5})\b/i,
   },
 ];
 

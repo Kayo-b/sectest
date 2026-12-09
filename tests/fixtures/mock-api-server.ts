@@ -137,12 +137,110 @@ export async function startMockApiServer(
       }
 
       if (authHeader === VALID_BEARER || authHeader === `Bearer ${TENANT_A_ADMIN_TOKEN}`) {
+        // Hardened input validation on /v1/search and /v1/notes
+        if (url.pathname === '/v1/search' && method === 'GET') {
+          const rawUrl = req.url ?? '';
+          const q = url.searchParams.get('q') ?? '';
+          if (rawUrl.includes('%00') || q.includes('\u0000') || q.length > 50) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'invalid search query' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ results: [] }));
+          return;
+        }
+        if (url.pathname === '/v1/notes' && method === 'POST') {
+          let payload: Record<string, unknown>;
+          try {
+            payload = JSON.parse(rawBody || '{}') as Record<string, unknown>;
+          } catch {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'invalid json' }));
+            return;
+          }
+          const title = payload.title;
+          const comment = payload.comment;
+          const priority = payload.priority;
+          if (
+            typeof title !== 'string' ||
+            title.includes('\u0000') ||
+            title.length > 50 ||
+            typeof priority !== 'number' ||
+            !Number.isInteger(priority) ||
+            (comment !== undefined &&
+              (typeof comment !== 'string' || comment.includes('\u0000') || comment.length > 2000))
+          ) {
+            res.writeHead(422, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'validation failed' }));
+            return;
+          }
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ id: 'note-1' }));
+          return;
+        }
+
+        // Strict path param validation on hardened /v1/orders/{orderId} & /v1/accounts/...
+        if (/^\/v1\/orders\/[^/]+$/.test(url.pathname)) {
+          const orderId = url.pathname.split('/').pop() ?? '';
+          if (!/^\d+$/.test(orderId)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'invalid orderId' }));
+            return;
+          }
+        }
+        if ((req.url ?? '').includes('%00') || url.pathname.length > 200) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid path parameter' }));
+          return;
+        }
+
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
         return;
       }
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'unauthorized' }));
+      return;
+    }
+
+    // Vulnerable Layer 3 input routes (still enforce auth for Layer 1 isolation)
+    if (url.pathname === '/v1/search' && method === 'GET') {
+      if (authHeader !== `Bearer ${TENANT_A_ADMIN_TOKEN}` && authHeader !== VALID_BEARER) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+      if ((req.url ?? '').includes('%00')) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('PostgreSQL ERROR: invalid byte sequence for encoding UTF8: 0x00');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ results: [] }));
+      return;
+    }
+
+    if (url.pathname === '/v1/notes' && method === 'POST') {
+      if (authHeader !== `Bearer ${TENANT_A_ADMIN_TOKEN}` && authHeader !== VALID_BEARER) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+      const payload = JSON.parse(rawBody || '{}') as Record<string, unknown>;
+      if (typeof payload.priority !== 'number') {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('TypeError: priority must be an integer');
+        return;
+      }
+      if (typeof payload.title === 'string' && payload.title.length > 50) {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'title too long' }));
+        return;
+      }
+      // Missing length limit on comment + accepts NUL byte!
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'note-vuln' }));
       return;
     }
 

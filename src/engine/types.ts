@@ -1,5 +1,5 @@
 import type { HttpMethod, SurfaceOperation, TargetSurface } from '../surface/types.js';
-import type { AuthzConfig } from '../config/schema.js';
+import type { AuthzConfig, InputConfig } from '../config/schema.js';
 
 export type Stage = 'prod' | 'test';
 
@@ -73,6 +73,8 @@ export interface ProbeRequest {
   path: string;
   headers?: Record<string, string>;
   query?: Record<string, string>;
+  /** Optional pre-encoded raw query string appended without re-encoding (e.g. for %00 probes). */
+  rawQuery?: string;
   body?: string;
   operation: SurfaceOperation;
 }
@@ -105,6 +107,8 @@ export interface CheckExecutionContext {
   operations: SurfaceOperation[];
   probeClient: ProbeClientInterface;
   authz?: AuthzConfig;
+  input?: InputConfig;
+  explicitLayers?: Layer[];
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;
 }

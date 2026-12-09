@@ -8,6 +8,17 @@ export const SENTINEL_EMAIL = 'probe@sectest.invalid';
 export const SENTINEL_DATE = '2026-01-01';
 export const SENTINEL_DATETIME = '2026-01-01T00:00:00Z';
 
+function clampStringToSchema(value: string, schema?: ParameterSchemaHint): string {
+  let out = value;
+  if (schema?.maxLength !== undefined && schema.maxLength > 0 && out.length > schema.maxLength) {
+    out = out.slice(0, schema.maxLength);
+  }
+  if (schema?.minLength !== undefined && out.length < schema.minLength) {
+    out = out.padEnd(schema.minLength, 'a');
+  }
+  return out;
+}
+
 export function resolveSentinelForSchema(schema?: ParameterSchemaHint): string {
   if (!schema) {
     return SENTINEL_STRING;
@@ -43,7 +54,36 @@ export function resolveSentinelForSchema(schema?: ParameterSchemaHint): string {
     case 'boolean':
       return SENTINEL_BOOLEAN;
     default:
-      return SENTINEL_STRING;
+      return clampStringToSchema(SENTINEL_STRING, schema);
+  }
+}
+
+export function resolveJsonBaseValueForSchema(schema?: ParameterSchemaHint): unknown {
+  if (!schema) {
+    return SENTINEL_STRING;
+  }
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    return schema.enum[0];
+  }
+  if (schema.example !== undefined && schema.example !== null) {
+    return schema.example;
+  }
+  if (schema.default !== undefined && schema.default !== null) {
+    return schema.default;
+  }
+
+  switch (schema.type) {
+    case 'integer':
+    case 'number':
+      return 1;
+    case 'boolean':
+      return false;
+    case 'array':
+      return [];
+    case 'object':
+      return {};
+    default:
+      return resolveSentinelForSchema(schema);
   }
 }
 

@@ -61,7 +61,7 @@ export function redactHeaders(
   return result;
 }
 
-export function redactUrl(rawUrl: string): string {
+export function redactUrl(rawUrl: string, maxLength = 500): string {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.password) {
@@ -75,8 +75,11 @@ export function redactUrl(rawUrl: string): string {
         parsed.searchParams.set(key, REDACTED);
       }
     }
-    return parsed.toString();
+    const serialized = parsed.toString();
+    return serialized.length > maxLength
+      ? `${serialized.slice(0, maxLength)}...[truncated]`
+      : serialized;
   } catch {
-    return redactText(rawUrl, 500);
+    return redactText(rawUrl, maxLength);
   }
 }

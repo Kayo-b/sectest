@@ -203,6 +203,25 @@ export const AuthzConfigSchema = z
   })
   .strict();
 
+export const InputProbeKindSchema = z.enum([
+  'nul-byte',
+  'length-limit',
+  'type-confusion',
+]);
+
+export const InputConfigSchema = z
+  .object({
+    persona: z.string().trim().min(1).optional(),
+    defaultMaxLength: z.number().int().min(16).max(65_536).default(16_384),
+    maxProbesPerOperation: z.number().int().min(1).max(100).default(12),
+    probes: z
+      .array(InputProbeKindSchema)
+      .min(1)
+      .default(['nul-byte', 'length-limit', 'type-confusion']),
+    excludeOperations: z.array(z.string().trim().min(1)).default([]),
+  })
+  .strict();
+
 export const ContractSchema = z
   .object({
     target: z.object({
@@ -235,9 +254,19 @@ export const ContractSchema = z
       .default({ timeoutMs: 10_000, concurrency: 5, delayMs: 0 }),
     personas: z.record(z.string(), PersonaSchema).default({}),
     authz: AuthzConfigSchema.optional(),
+    input: InputConfigSchema.optional(),
   })
   .superRefine((contract, ctx) => {
     const personas = contract.personas;
+
+    if (contract.input?.persona && !(contract.input.persona in personas)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['input', 'persona'],
+        message: `Unknown input.persona "${contract.input.persona}" (not declared in personas)`,
+      });
+    }
+
     const authz = contract.authz;
     if (!authz) return;
 
@@ -281,6 +310,8 @@ export type AuthzDenyClassification = z.infer<typeof AuthzDenyClassificationSche
 export type AuthzDenyAssertion = z.infer<typeof AuthzDenyAssertionSchema>;
 export type AuthzRuleConfig = z.infer<typeof AuthzRuleSchema>;
 export type AuthzConfig = z.infer<typeof AuthzConfigSchema>;
+export type InputProbeKind = z.infer<typeof InputProbeKindSchema>;
+export type InputConfig = z.infer<typeof InputConfigSchema>;
 export type RawDomainContract = z.infer<typeof ContractSchema>;
 
 export interface ResolvedDomainContract extends Omit<RawDomainContract, 'stage'> {

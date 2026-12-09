@@ -168,6 +168,76 @@ pathParams:
     expect(surface.operations[0]?.isDeclaredPublic).toBe(false);
     expect(surface.operations[0]?.resolvedPath).toBe('/orders/42');
   });
+
+  it('extracts parameter maxLength and JSON requestBody object properties (with allOf) in sorted order', async () => {
+    const contractPath = await writeTempProject(
+      'openapi-body.yaml',
+      `
+openapi: 3.0.3
+info:
+  title: Notes
+  version: 1.0.0
+components:
+  schemas:
+    BaseNote:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          maxLength: 50
+paths:
+  /notes:
+    get:
+      operationId: searchNotes
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: ok
+    post:
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BaseNote'
+                - type: object
+                  properties:
+                    comment:
+                      type: string
+                    priority:
+                      type: integer
+      responses:
+        '201':
+          description: created
+`,
+    );
+
+    const contract = await loadDomainContract(contractPath);
+    const surface = await discoverTargetSurface(contract);
+
+    const search = surface.operations.find((o) => o.operationId === 'searchNotes')!;
+    expect(search.parameters[0]?.schema?.maxLength).toBe(100);
+
+    const create = surface.operations.find((o) => o.operationId === 'createNote')!;
+    expect(create.requestBody?.required).toBe(true);
+    expect(create.requestBody?.properties.map((p) => p.name)).toEqual([
+      'comment',
+      'priority',
+      'title',
+    ]);
+    expect(create.requestBody?.properties.find((p) => p.name === 'title')).toMatchObject({
+      required: true,
+      schema: { type: 'string', maxLength: 50 },
+    });
+  });
 });
 
 describe('materializePath', () => {

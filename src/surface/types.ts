@@ -51,6 +51,20 @@ export interface ParameterSchemaHint {
   enum?: unknown[];
   default?: unknown;
   example?: unknown;
+  minLength?: number;
+  maxLength?: number;
+}
+
+export interface BodyPropertyHint {
+  name: string;
+  required: boolean;
+  schema: ParameterSchemaHint;
+}
+
+export interface RequestBodySchemaHint {
+  contentType: 'application/json';
+  required: boolean;
+  properties: BodyPropertyHint[];
 }
 
 export interface OperationParameter {
@@ -69,6 +83,7 @@ export interface SurfaceOperation {
   isDeclaredPublic: boolean;
   publicReason?: string;
   parameters: OperationParameter[];
+  requestBody?: RequestBodySchemaHint;
   tags: string[];
 }
 

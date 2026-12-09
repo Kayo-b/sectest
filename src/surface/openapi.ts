@@ -3,9 +3,11 @@ import type { ResolvedDomainContract, PublicRouteConfig } from '../config/schema
 import { SectestError } from '../engine/types.js';
 import {
   ALL_HTTP_METHODS,
+  type BodyPropertyHint,
   type HttpMethod,
   type OperationParameter,
   type ParameterSchemaHint,
+  type RequestBodySchemaHint,
   type ResolvedSecurityScheme,
   type SecurityRequirementSet,
   type SurfaceOperation,
@@ -20,23 +22,36 @@ interface OpenApiSecuritySchemeObj {
   name?: string;
 }
 
+interface OpenApiSchemaObj {
+  type?: string | string[];
+  format?: string;
+  enum?: unknown[];
+  default?: unknown;
+  example?: unknown;
+  minLength?: number;
+  maxLength?: number;
+  required?: string[];
+  properties?: Record<string, OpenApiSchemaObj>;
+  allOf?: OpenApiSchemaObj[];
+}
+
 interface OpenApiParameterObj {
   name?: string;
   in?: string;
   required?: boolean;
   example?: unknown;
-  schema?: {
-    type?: string;
-    format?: string;
-    enum?: unknown[];
-    default?: unknown;
-    example?: unknown;
-  };
+  schema?: OpenApiSchemaObj;
+}
+
+interface OpenApiRequestBodyObj {
+  required?: boolean;
+  content?: Record<string, { schema?: OpenApiSchemaObj }>;
 }
 
 interface OpenApiOperationObj {
   operationId?: string;
   parameters?: OpenApiParameterObj[];
+  requestBody?: OpenApiRequestBodyObj;
   security?: Array<Record<string, string[]>>;
   tags?: string[];
 }
@@ -144,6 +159,95 @@ function resolveEffectiveSecurity(
   return resolved;
 }
 
+function normalizeSchemaType(rawType: string | string[] | undefined): string | undefined {
+  if (typeof rawType === 'string') return rawType;
+  if (Array.isArray(rawType)) {
+    return rawType.find((t) => t !== 'null');
+  }
+  return undefined;
+}
+
+function toParameterSchemaHint(
+  rawSchema: OpenApiSchemaObj | undefined,
+  fallbackExample?: unknown,
+): ParameterSchemaHint | undefined {
+  if (!rawSchema && fallbackExample === undefined) {
+    return undefined;
+  }
+  return {
+    type: normalizeSchemaType(rawSchema?.type),
+    format: rawSchema?.format,
+    enum: rawSchema?.enum,
+    default: rawSchema?.default,
+    example: fallbackExample ?? rawSchema?.example,
+    minLength: typeof rawSchema?.minLength === 'number' ? rawSchema.minLength : undefined,
+    maxLength: typeof rawSchema?.maxLength === 'number' ? rawSchema.maxLength : undefined,
+  };
+}
+
+function collectObjectSchemaProps(
+  schema: OpenApiSchemaObj,
+  propsOut: Map<string, ParameterSchemaHint>,
+  requiredOut: Set<string>,
+): void {
+  if (Array.isArray(schema.allOf)) {
+    for (const part of schema.allOf) {
+      if (part && typeof part === 'object') {
+        collectObjectSchemaProps(part, propsOut, requiredOut);
+      }
+    }
+  }
+
+  if (Array.isArray(schema.required)) {
+    for (const r of schema.required) {
+      if (typeof r === 'string') requiredOut.add(r);
+    }
+  }
+
+  if (schema.properties && typeof schema.properties === 'object') {
+    for (const [propName, propSchema] of Object.entries(schema.properties)) {
+      if (!propSchema || typeof propSchema !== 'object') continue;
+      const hint = toParameterSchemaHint(propSchema);
+      if (hint) {
+        propsOut.set(propName, hint);
+      }
+    }
+  }
+}
+
+function extractJsonRequestBody(
+  rawBody: OpenApiRequestBodyObj | undefined,
+): RequestBodySchemaHint | undefined {
+  if (!rawBody || !rawBody.content) return undefined;
+
+  const jsonEntry =
+    rawBody.content['application/json'] ??
+    Object.entries(rawBody.content).find(([ct]) =>
+      ct.toLowerCase().startsWith('application/json'),
+    )?.[1];
+  const schema = jsonEntry?.schema;
+  if (!schema || typeof schema !== 'object') return undefined;
+
+  const propsMap = new Map<string, ParameterSchemaHint>();
+  const requiredSet = new Set<string>();
+  collectObjectSchemaProps(schema, propsMap, requiredSet);
+  if (propsMap.size === 0) return undefined;
+
+  const properties: BodyPropertyHint[] = Array.from(propsMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, propSchema]) => ({
+      name,
+      required: requiredSet.has(name),
+      schema: propSchema,
+    }));
+
+  return {
+    contentType: 'application/json',
+    required: Boolean(rawBody.required),
+    properties,
+  };
+}
+
 function mergeParameters(
   pathParams: OpenApiParameterObj[] | undefined,
   opParams: OpenApiParameterObj[] | undefined,
@@ -162,17 +266,7 @@ function mergeParameters(
       ) {
         continue;
       }
-      const schema: ParameterSchemaHint | undefined = raw.schema
-        ? {
-            type: raw.schema.type,
-            format: raw.schema.format,
-            enum: raw.schema.enum,
-            default: raw.schema.default,
-            example: raw.example ?? raw.schema.example,
-          }
-        : raw.example !== undefined
-          ? { example: raw.example }
-          : undefined;
+      const schema = toParameterSchemaHint(raw.schema, raw.example);
       merged.set(`${raw.in}:${raw.name}`, {
         name: raw.name,
         in: raw.in,
@@ -239,6 +333,7 @@ export async function discoverTargetSurface(
       }
 
       const parameters = mergeParameters(pathItem.parameters, op.parameters);
+      const requestBody = extractJsonRequestBody(op.requestBody);
       const effectiveSecurity = resolveEffectiveSecurity(
         op.security,
         doc.security,
@@ -260,6 +355,7 @@ export async function discoverTargetSurface(
         isDeclaredPublic: Boolean(publicEntry),
         publicReason: publicEntry?.reason,
         parameters,
+        requestBody,
         tags: Array.isArray(op.tags) ? op.tags : [],
       });
     }

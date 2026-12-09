@@ -83,3 +83,37 @@ paths:
       responses:
         '204':
           description: deleted
+  /v1/search:
+    get:
+      operationId: searchCatalog
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 50
+      responses:
+        '200':
+          description: ok
+  /v1/notes:
+    post:
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, priority]
+              properties:
+                title:
+                  type: string
+                  maxLength: 50
+                comment:
+                  type: string
+                priority:
+                  type: integer
+      responses:
+        '201':
+          description: created

@@ -116,10 +116,17 @@ export class ProbeClient implements ProbeClientInterface {
       const targetPath = request.path.startsWith('/')
         ? request.path
         : `/${request.path}`;
-      const url = new URL(`${this.baseUrl}${targetPath}`);
+      const baseUrlObj = new URL(`${this.baseUrl}${targetPath}`);
       if (request.query) {
         for (const [key, value] of Object.entries(request.query)) {
-          url.searchParams.set(key, value);
+          baseUrlObj.searchParams.set(key, value);
+        }
+      }
+      let finalUrl = baseUrlObj.toString();
+      if (request.rawQuery) {
+        const cleanRaw = request.rawQuery.replace(/^[?&]+/, '');
+        if (cleanRaw.length > 0) {
+          finalUrl += baseUrlObj.search ? `&${cleanRaw}` : `?${cleanRaw}`;
         }
       }
 
@@ -132,7 +139,7 @@ export class ProbeClient implements ProbeClientInterface {
       const started = performance.now();
       let res: Response;
       try {
-        res = await fetch(url, {
+        res = await fetch(finalUrl, {
           method: request.method,
           headers: outgoingHeaders,
           body:
@@ -147,13 +154,13 @@ export class ProbeClient implements ProbeClientInterface {
         const msg = extractErrorMessage(err);
         if (errCode && TLS_ERROR_CODES.has(errCode)) {
           throw new SectestError(
-            `TLS certificate verification failed for ${redactUrl(url.toString())} [${errCode}]: ${msg}`,
+            `TLS certificate verification failed for ${redactUrl(finalUrl)} [${errCode}]: ${msg}`,
             'TLS_VERIFICATION_FAILED',
             2,
           );
         }
         throw new SectestError(
-          `HTTP probe failed for ${request.method} ${redactUrl(url.toString())}: ${msg}`,
+          `HTTP probe failed for ${request.method} ${redactUrl(finalUrl)}: ${msg}`,
           'TRANSPORT_ERROR',
           2,
         );
@@ -174,7 +181,7 @@ export class ProbeClient implements ProbeClientInterface {
       const exchange: ProbeExchange = {
         request: {
           method: request.method,
-          url: redactUrl(url.toString()),
+          url: redactUrl(finalUrl),
           headers: redactHeaders(outgoingHeaders),
         },
         response: {

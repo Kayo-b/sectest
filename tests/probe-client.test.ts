@@ -122,6 +122,24 @@ describe('ProbeClient', () => {
     expect(exchange.request.headers.Authorization).toBe(REDACTED);
   });
 
+  it('preserves raw %00 in path and rawQuery without double-encoding while redacting secret query keys', async () => {
+    receivedPaths = [];
+    const client = new ProbeClient({ baseUrl: httpBaseUrl, stage: 'test' });
+
+    const exchange = await client.send({
+      method: 'GET',
+      path: '/search/probe%00seg',
+      query: { api_key: 'secret-query-key' },
+      rawQuery: 'q=probe%00test',
+      operation: sampleOp,
+    });
+
+    expect(receivedPaths[0]).toContain('/search/probe%00seg');
+    expect(receivedPaths[0]).toContain('q=probe%00test');
+    expect(receivedPaths[0]).not.toContain('%2500');
+    expect(exchange.request.url).not.toContain('secret-query-key');
+  });
+
   it('invokes passive inspectors automatically on every response', async () => {
     const collected: RawFinding[] = [];
     const mockInspector: PassiveInspector = {

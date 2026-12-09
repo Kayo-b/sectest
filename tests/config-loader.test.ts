@@ -189,4 +189,43 @@ personas:
       exitCode: 2,
     });
   });
+
+  it('validates input section defaults and rejects unknown input.persona', async () => {
+    const valid = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+personas:
+  member:
+    type: bearer-env
+    env: MEMBER_TOK
+input:
+  persona: member
+`);
+
+    const contract = await loadDomainContract(valid, {}, {});
+    expect(contract.input).toEqual({
+      persona: 'member',
+      defaultMaxLength: 16384,
+      maxProbesPerOperation: 12,
+      probes: ['nul-byte', 'length-limit', 'type-confusion'],
+      excludeOperations: [],
+    });
+
+    const invalid = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+input:
+  persona: unknown_persona
+`);
+
+    await expect(loadDomainContract(invalid, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+      message: expect.stringContaining('unknown_persona'),
+    });
+  });
 });
