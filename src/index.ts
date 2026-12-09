@@ -1,0 +1,102 @@
+import { loadDomainContract, type ContractLoadOverrides } from './config/loader.js';
+import { discoverTargetSurface } from './surface/openapi.js';
+import { BUILT_IN_AUTH_CHECKS } from './checks/auth/index.js';
+import { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
+import { PluginRegistry } from './engine/registry.js';
+import { executeEngineRun } from './engine/runner.js';
+import { applyBaselines } from './policy/baseline.js';
+import { evaluatePolicyGate } from './policy/gate.js';
+import { BUILT_IN_REPORTERS } from './reporters/index.js';
+import type { Layer, RunReport } from './engine/types.js';
+
+export const TOOL_VERSION = '0.1.0';
+
+export * from './surface/types.js';
+export * from './engine/types.js';
+export * from './config/schema.js';
+export { loadDomainContract, type ContractLoadOverrides } from './config/loader.js';
+export { discoverTargetSurface } from './surface/openapi.js';
+export { PluginRegistry } from './engine/registry.js';
+export { executeEngineRun } from './engine/runner.js';
+export { ProbeClient } from './http/probe-client.js';
+export { REDACTED, redactHeaders, redactText, redactUrl } from './http/redactor.js';
+export { BUILT_IN_AUTH_CHECKS } from './checks/auth/index.js';
+export { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
+export { BUILT_IN_REPORTERS } from './reporters/index.js';
+export { computeFingerprint } from './policy/fingerprint.js';
+export { applyBaselines } from './policy/baseline.js';
+export { evaluatePolicyGate, SEVERITY_RANK } from './policy/gate.js';
+
+export function createDefaultRegistry(): PluginRegistry {
+  const registry = new PluginRegistry();
+  for (const check of BUILT_IN_AUTH_CHECKS) {
+    registry.registerCheck(check);
+  }
+  for (const inspector of BUILT_IN_PASSIVE_INSPECTORS) {
+    registry.registerPassiveInspector(inspector);
+  }
+  for (const reporter of BUILT_IN_REPORTERS) {
+    registry.registerReporter(reporter);
+  }
+  return registry;
+}
+
+export interface RunSectestOptions {
+  configPath: string;
+  overrides?: ContractLoadOverrides;
+  layers?: Layer[];
+  registry?: PluginRegistry;
+  env?: Record<string, string | undefined>;
+  now?: Date;
+}
+
+export async function runSectest(options: RunSectestOptions): Promise<RunReport> {
+  const registry = options.registry ?? createDefaultRegistry();
+  const contract = await loadDomainContract(
+    options.configPath,
+    options.overrides,
+    options.env,
+  );
+  const surface = await discoverTargetSurface(contract);
+
+  const engineResult = await executeEngineRun({
+    surface,
+    stage: contract.stage,
+    registry,
+    requestedLayers: options.layers,
+    timeoutMs: contract.http.timeoutMs,
+    concurrency: contract.http.concurrency,
+    delayMs: contract.http.delayMs,
+    toolVersion: TOOL_VERSION,
+  });
+
+  const { findings, warnings } = applyBaselines(
+    engineResult.rawFindings,
+    contract.baseline,
+    options.now,
+  );
+  const gate = evaluatePolicyGate(findings, contract.policy.failOn);
+
+  const skippedOperations = engineResult.operations.filter((o) => o.skipped).length;
+  const checkedOperations = engineResult.operations.length - skippedOperations;
+
+  return {
+    toolVersion: TOOL_VERSION,
+    summary: {
+      targetName: surface.targetName,
+      baseUrl: surface.baseUrl,
+      stage: contract.stage,
+      failOn: contract.policy.failOn,
+      startedAt: engineResult.startedAt,
+      finishedAt: engineResult.finishedAt,
+      durationMs: engineResult.durationMs,
+      totalOperations: engineResult.operations.length,
+      checkedOperations,
+      skippedOperations,
+      ...gate,
+    },
+    findings,
+    warnings,
+    operations: engineResult.operations,
+  };
+}

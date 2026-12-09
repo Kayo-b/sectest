@@ -1,0 +1,85 @@
+openapi: 3.0.3
+info:
+  title: B2B Candidate API
+  version: 1.0.0
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: ok
+  /v1/accounts/{accountId}/users:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: listAccountUsers
+      responses:
+        '200':
+          description: ok
+  /v1/idp/health:
+    get:
+      operationId: getIdpHealth
+      security:
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: ok
+  /v1/b2b/admin/users:
+    get:
+      operationId: listAdminUsers
+      responses:
+        '200':
+          description: ok
+  /v1/orders/{orderId}:
+    get:
+      operationId: getOrderDetails
+      security: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: ok
+  /v1/legacy/status:
+    get:
+      operationId: getLegacyStatus
+      responses:
+        '200':
+          description: ok
+  /v1/accounts/{accountId}/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteAccountUser
+      responses:
+        '204':
+          description: deleted

@@ -1,0 +1,53 @@
+schema: spec-driven
+
+context: |
+  sectest is a TypeScript (Node 20+, ESM, Vitest) CI-native security testing harness
+  focused strictly on web, application, and API attack surfaces integrated into QA
+  and deployment pipelines.
+
+  Core principles:
+  - API-first, OpenAPI 3.x-driven shared runner across domains; domain teams own
+    domain-specific contracts (public allowlists, authorization matrices, baselines).
+  - Deterministic, low-noise checks with native core first; keep check, auth-provider,
+    and reporter boundaries pluggable so Playwright browser checks, headless OWASP ZAP
+    adapters, and future enterprise packs can attach without modifying core.
+  - Strictly out of scope: network/port scanning, blind fuzzing, SAST, dependency/CVE
+    scanning, and secret scanning of source repositories.
+
+  Safety and security invariants:
+  - Stage guardrails are mandatory: `--stage prod` (`@prod-safe`) MUST restrict checks
+    to read-only HTTP methods (GET, HEAD, OPTIONS) and refuse mutating or cross-tenant
+    test-stage checks unless explicitly overridden where permitted by spec.
+  - TLS certificate verification MUST stay enabled by default (never silently fail-open).
+  - Credentials, tokens, and API keys MUST come from environment variables or auth
+    providers and MUST NEVER be hardcoded, logged, or echoed raw in reports/findings.
+  - Findings carry deterministic rule IDs, severity, redacted evidence, remediation
+    hints, and stable fingerprints for baselining.
+
+  Writing style:
+  - Keep artifacts concise: declarative sentences and bullets over prose; avoid
+    restating other artifacts.
+
+rules:
+  proposal:
+    - Explicitly state what is out of scope for the change.
+    - Map new capabilities to concrete failure modes or CI pipeline needs.
+  specs:
+    - Describe observable, externally verifiable CLI/API/report behavior only.
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY) and concrete GIVEN/WHEN/THEN scenarios.
+    - Include stage-safety and redaction scenarios wherever HTTP requests or credentials are involved.
+  design:
+    - Focus on boundaries, data models, error handling, and extensibility seams for future packs and enterprise adapters.
+    - Reference proposal and specs instead of restating them.
+  tasks:
+    - "Order tasks by vertical dependency: types/contracts -> parsers/loaders -> engine/checks -> reporters/CLI -> E2E tests against a local mock target."
+    - "Include verification tasks (typecheck, unit + E2E tests, CLI smoke run)."
+
+operations:
+  apply:
+    guidance:
+      - Verify every security check against deterministic local mock targets reproducing both vulnerable and hardened behavior.
+      - Never soften or skip failing assertions; report blockers directly.
+  archive:
+    guidance:
+      - Summarize archived specs and verify `openspec validate` passes before finishing.
