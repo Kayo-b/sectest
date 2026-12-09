@@ -1,8 +1,11 @@
 import { READ_ONLY_METHODS, type SurfaceOperation, type TargetSurface } from '../surface/types.js';
+import type { AuthzConfig } from '../config/schema.js';
+import { validateAuthzRulesAgainstSurface } from '../checks/authz/match.js';
 import { ProbeClient } from '../http/probe-client.js';
 import {
   SectestError,
   type ActiveCheck,
+  type CredentialResolverInterface,
   type Layer,
   type OperationExecutionRecord,
   type PassiveInspector,
@@ -17,6 +20,9 @@ export interface EngineRunOptions {
   registry: PluginRegistry;
   /** Explicit layers requested by user (undefined = all stage-compatible registered layers). */
   requestedLayers?: Layer[];
+  authz?: AuthzConfig;
+  credentialResolver?: CredentialResolverInterface;
+  pathParams?: Record<string, string>;
   timeoutMs?: number;
   concurrency?: number;
   delayMs?: number;
@@ -35,7 +41,7 @@ function deduplicateFindings(findings: RawFinding[]): RawFinding[] {
   const seen = new Set<string>();
   const unique: RawFinding[] = [];
   for (const f of findings) {
-    const key = `${f.ruleId}|${f.operation.method}|${f.operation.path}`;
+    const key = `${f.ruleId}|${f.operation.method}|${f.operation.path}|${f.subjectKey ?? ''}`;
     if (!seen.has(key)) {
       seen.add(key);
       unique.push(f);
@@ -84,6 +90,22 @@ export async function executeEngineRun(
   } else {
     selectedChecks =
       stage === 'prod' ? allChecks.filter((c) => c.prodSafe) : allChecks;
+  }
+
+  if (
+    stage === 'test' &&
+    requestedLayers?.includes('authz') &&
+    (!options.authz || options.authz.rules.length === 0)
+  ) {
+    throw new SectestError(
+      'Layer "authz" was explicitly requested, but sectest.yaml defines no authz.rules',
+      'CONFIG_INVALID',
+      2,
+    );
+  }
+
+  if (options.authz && options.authz.rules.length > 0) {
+    validateAuthzRulesAgainstSurface(options.authz, surface);
   }
 
   const includeHygiene =
@@ -142,6 +164,9 @@ export async function executeEngineRun(
       stage,
       operations: runnableOperations,
       probeClient,
+      authz: options.authz,
+      credentialResolver: options.credentialResolver,
+      pathParams: options.pathParams,
     });
     activeFindings.push(...checkFindings);
   }

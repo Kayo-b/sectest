@@ -1,4 +1,5 @@
 import type { HttpMethod, SurfaceOperation, TargetSurface } from '../surface/types.js';
+import type { AuthzConfig } from '../config/schema.js';
 
 export type Stage = 'prod' | 'test';
 
@@ -46,6 +47,10 @@ export interface RawFinding {
   layer: Layer;
   severity: Severity;
   operation: FindingOperationRef;
+  /** Optional discriminator (e.g. persona/targetTenant) to separate multi-persona findings on one operation. */
+  subjectKey?: string;
+  persona?: string;
+  targetTenant?: string;
   message: string;
   remediation: string;
   evidence: FindingEvidence;
@@ -85,11 +90,23 @@ export interface ProbeClientInterface {
   send(request: ProbeRequest): Promise<ProbeExchange>;
 }
 
+export interface ResolvedCredentials {
+  headers?: Record<string, string>;
+  query?: Record<string, string>;
+}
+
+export interface CredentialResolverInterface {
+  resolve(personaName: string): Promise<ResolvedCredentials>;
+}
+
 export interface CheckExecutionContext {
   surface: TargetSurface;
   stage: Stage;
   operations: SurfaceOperation[];
   probeClient: ProbeClientInterface;
+  authz?: AuthzConfig;
+  credentialResolver?: CredentialResolverInterface;
+  pathParams?: Record<string, string>;
 }
 
 export interface ActiveCheck {
@@ -108,14 +125,15 @@ export interface PassiveInspector {
 }
 
 /**
- * Reserved extensibility seam for Change 2 (authz-matrix-engine) and enterprise auth adapters.
+ * Pluggable credential provider seam for custom or enterprise auth adapters.
  */
 export interface CredentialProvider {
   readonly type: string;
-  resolve(personaName: string): Promise<{
-    headers?: Record<string, string>;
-    query?: Record<string, string>;
-  }>;
+  resolve(
+    personaName: string,
+    config: Record<string, unknown>,
+    env: Record<string, string | undefined>,
+  ): Promise<ResolvedCredentials>;
 }
 
 export interface BaselineWarning {

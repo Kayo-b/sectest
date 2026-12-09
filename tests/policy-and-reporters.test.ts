@@ -62,6 +62,61 @@ describe('policy engine', () => {
     expect(a).toHaveLength(16);
     expect(a).toBe(b);
     expect(a).not.toBe(c);
+
+    // Discriminated fingerprints distinguish multiple personas on the same operation
+    const p1 = computeFingerprint(
+      'authz.cross-tenant-access',
+      'GET',
+      '/accounts/{accountId}/users',
+      'persona=tenantB_admin|target=tenantA',
+    );
+    const p2 = computeFingerprint(
+      'authz.cross-tenant-access',
+      'GET',
+      '/accounts/{accountId}/users',
+      'persona=tenantB_member|target=tenantA',
+    );
+    expect(p1).toHaveLength(16);
+    expect(p2).toHaveLength(16);
+    expect(p1).not.toBe(p2);
+  });
+
+  it('matches persona-scoped baseline entries without suppressing other personas', () => {
+    const rawMulti: RawFinding[] = [
+      {
+        ...sampleRawFindings[0]!,
+        ruleId: 'authz.cross-tenant-access',
+        layer: 'authz',
+        persona: 'tenantB_admin',
+        targetTenant: 'tenantA',
+        subjectKey: 'persona=tenantB_admin|target=tenantA',
+      },
+      {
+        ...sampleRawFindings[0]!,
+        ruleId: 'authz.cross-tenant-access',
+        layer: 'authz',
+        persona: 'tenantB_member',
+        targetTenant: 'tenantA',
+        subjectKey: 'persona=tenantB_member|target=tenantA',
+      },
+    ];
+
+    const { findings } = applyBaselines(
+      rawMulti,
+      [
+        {
+          ruleId: 'authz.cross-tenant-access',
+          operationId: 'listAccountUsers',
+          persona: 'tenantB_admin',
+          reason: 'Temporary waiver for admin persona',
+          expires: '2027-01-01',
+        },
+      ],
+      new Date('2026-12-09T12:00:00Z'),
+    );
+
+    expect(findings.find((f) => f.persona === 'tenantB_admin')?.status).toBe('suppressed');
+    expect(findings.find((f) => f.persona === 'tenantB_member')?.status).toBe('active');
   });
 
   it('suppresses matching findings with active baselines and warns on expired baselines', () => {

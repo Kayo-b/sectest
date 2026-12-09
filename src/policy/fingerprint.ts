@@ -10,7 +10,9 @@ export function computeFingerprint(
   ruleId: string,
   method: HttpMethod,
   pathTemplate: string,
+  subjectKey?: string,
 ): string {
-  const canonical = `${ruleId}|${method.toUpperCase()}|${normalizePath(pathTemplate)}`;
+  const base = `${ruleId}|${method.toUpperCase()}|${normalizePath(pathTemplate)}`;
+  const canonical = subjectKey ? `${base}|${subjectKey}` : base;
   return crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 16);
 }

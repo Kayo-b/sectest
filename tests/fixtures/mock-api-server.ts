@@ -14,16 +14,59 @@ export interface MockApiServerHandle {
 const VALID_BEARER = 'Bearer valid-live-token-for-tests-only';
 const VALID_API_KEY = 'valid-live-api-key-for-tests-only';
 
+// Multi-tenant tokens for Layer 2 (authz-matrix-engine) E2E tests
+const TENANT_A_ADMIN_TOKEN = 'tok-tenant-a-admin-live';
+const TENANT_A_MEMBER_TOKEN = 'tok-tenant-a-member-live';
+const TENANT_B_ADMIN_TOKEN = 'tok-tenant-b-admin-oauth';
+const TENANT_B_MEMBER_TOKEN = 'tok-tenant-b-member-live';
+const TENANT_A_ID = '11111111-1111-4111-8111-111111111111';
+
 export async function startMockApiServer(
   initialMode: MockServerMode = 'vulnerable',
 ): Promise<MockApiServerHandle> {
   let mode: MockServerMode = initialMode;
   const requests: Array<{ method: string; path: string }> = [];
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     requests.push({ method, path: url.pathname });
+
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const rawBody = Buffer.concat(chunks).toString('utf8');
+
+    // Mock OAuth2 client_credentials endpoint
+    if (url.pathname === '/oauth/token' && method === 'POST') {
+      const form = new URLSearchParams(rawBody);
+      if (
+        form.get('grant_type') === 'client_credentials' &&
+        form.get('client_id') === 'tenant-b-client' &&
+        form.get('client_secret') === 'tenant-b-secret-xyz'
+      ) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: TENANT_B_ADMIN_TOKEN, token_type: 'Bearer' }));
+        return;
+      }
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_client' }));
+      return;
+    }
+
+    // Mock HTTP login endpoint
+    if (url.pathname === '/auth/login' && method === 'POST') {
+      const payload = JSON.parse(rawBody || '{}') as { username?: string; password?: string };
+      if (payload.username === 'member-a' && payload.password === 'member-a-pass-xyz') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ data: { accessToken: TENANT_A_MEMBER_TOKEN } }));
+        return;
+      }
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_credentials' }));
+      return;
+    }
 
     const authHeader = req.headers.authorization;
     const apiKeyHeader = req.headers['x-api-key'];
@@ -46,7 +89,54 @@ export async function startMockApiServer(
         return;
       }
 
-      if (authHeader === VALID_BEARER) {
+      // Hardened multi-tenant checks for Tenant A routes
+      if (url.pathname === `/v1/accounts/${TENANT_A_ID}/users` && method === 'GET') {
+        if (
+          authHeader === `Bearer ${TENANT_A_ADMIN_TOKEN}` ||
+          authHeader === `Bearer ${TENANT_A_MEMBER_TOKEN}` ||
+          authHeader === VALID_BEARER
+        ) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ users: [{ id: 'u1', email: 'alice@tenant-a.example' }] }));
+          return;
+        }
+        if (
+          authHeader === `Bearer ${TENANT_B_ADMIN_TOKEN}` ||
+          authHeader === `Bearer ${TENANT_B_MEMBER_TOKEN}`
+        ) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forbidden' }));
+          return;
+        }
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+
+      if (
+        new RegExp(`^/v1/accounts/${TENANT_A_ID}/users/[^/]+$`).test(url.pathname) &&
+        method === 'DELETE'
+      ) {
+        if (authHeader === `Bearer ${TENANT_A_ADMIN_TOKEN}` || authHeader === VALID_BEARER) {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        if (
+          authHeader === `Bearer ${TENANT_A_MEMBER_TOKEN}` ||
+          authHeader === `Bearer ${TENANT_B_ADMIN_TOKEN}` ||
+          authHeader === `Bearer ${TENANT_B_MEMBER_TOKEN}`
+        ) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forbidden' }));
+          return;
+        }
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+
+      if (authHeader === VALID_BEARER || authHeader === `Bearer ${TENANT_A_ADMIN_TOKEN}`) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
         return;
@@ -58,9 +148,19 @@ export async function startMockApiServer(
 
     // Vulnerable mode: reproduces real historical failure classes
     if (/^\/v1\/accounts\/[^/]+\/users$/.test(url.pathname) && method === 'GET') {
-      // Gateway authorizer silently disabled
+      // Tenant B member gets 403 but error leaks tenant A email marker!
+      if (authHeader === `Bearer ${TENANT_B_MEMBER_TOKEN}`) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: 'Tenant mismatch for alice@tenant-a.example',
+          }),
+        );
+        return;
+      }
+      // Gateway authorizer silently disabled / BOLA fail-open for tenantB_admin too
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ users: [{ id: 'u1', email: 'alice@example.com' }] }));
+      res.end(JSON.stringify({ users: [{ id: 'u1', email: 'alice@tenant-a.example' }] }));
       return;
     }
 

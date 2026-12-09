@@ -107,4 +107,86 @@ stage: test
     const overridden = await loadDomainContract(file, { stage: 'prod' }, {});
     expect(overridden.stage).toBe('prod');
   });
+
+  it('validates personas and authz rules without requiring persona env vars at load time', async () => {
+    const file = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+personas:
+  tenantA_admin:
+    type: bearer-env
+    env: TENANT_A_ADMIN_TOKEN
+    tenant: tenantA
+    role: admin
+  tenantB_oauth:
+    type: oauth2-client-credentials
+    tokenUrl: \${OAUTH_TOKEN_URL}
+    clientIdEnv: CLIENT_ID
+    clientSecretEnv: CLIENT_SECRET
+authz:
+  tenants:
+    tenantA:
+      params:
+        accountId: "11111111-1111-4111-8111-111111111111"
+      forbiddenLeakMarkers:
+        - "alice@tenant-a.example"
+  rules:
+    - operationId: listAccountUsers
+      targetTenant: tenantA
+      allow: [tenantA_admin]
+      deny:
+        - persona: tenantB_oauth
+          classification: cross-tenant
+`);
+
+    // Loads cleanly even though TENANT_A_ADMIN_TOKEN / OAUTH_TOKEN_URL are unset!
+    const contract = await loadDomainContract(file, { stage: 'prod' }, {});
+    expect(Object.keys(contract.personas)).toEqual(['tenantA_admin', 'tenantB_oauth']);
+    expect(contract.authz?.rules).toHaveLength(1);
+    expect(contract.authz?.reportUnmappedOperations).toBe(true);
+  });
+
+  it('rejects unknown persona or targetTenant references and rejects literal secret fields', async () => {
+    const badRef = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+personas:
+  tenantA_admin:
+    type: bearer-env
+    env: TOKEN_A
+authz:
+  tenants: {}
+  rules:
+    - operationId: listUsers
+      targetTenant: missingTenant
+      allow: [ghostPersona]
+`);
+
+    await expect(loadDomainContract(badRef, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+      message: expect.stringContaining('missingTenant'),
+    });
+
+    const literalToken = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+personas:
+  bad:
+    type: bearer-env
+    env: TOKEN_A
+    token: hardcoded-secret
+`);
+
+    await expect(loadDomainContract(literalToken, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+    });
+  });
 });

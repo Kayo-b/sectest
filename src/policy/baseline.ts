@@ -16,6 +16,9 @@ function matchesBaseline(finding: RawFinding, entry: BaselineEntryConfig): boole
   if (finding.ruleId !== entry.ruleId) {
     return false;
   }
+  if (entry.persona && finding.persona !== entry.persona) {
+    return false;
+  }
   if (entry.operationId && finding.operation.operationId === entry.operationId) {
     return true;
   }
@@ -60,6 +63,7 @@ export function applyBaselines(
       raw.ruleId,
       raw.operation.method,
       raw.operation.path,
+      raw.subjectKey,
     );
     const matched = activeEntries.find((entry) => matchesBaseline(raw, entry));
     if (matched) {

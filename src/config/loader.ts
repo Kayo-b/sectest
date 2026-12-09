@@ -19,6 +19,7 @@ export function interpolateEnvValues(
   value: unknown,
   env: Record<string, string | undefined>,
   fieldPath = '',
+  skipTopLevelKeys: ReadonlySet<string> = new Set(['personas']),
 ): unknown {
   if (typeof value === 'string') {
     return value.replace(ENV_VAR_PATTERN, (_match, varName: string) => {
@@ -37,15 +38,19 @@ export function interpolateEnvValues(
 
   if (Array.isArray(value)) {
     return value.map((item, idx) =>
-      interpolateEnvValues(item, env, `${fieldPath}[${idx}]`),
+      interpolateEnvValues(item, env, `${fieldPath}[${idx}]`, skipTopLevelKeys),
     );
   }
 
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
+      if (fieldPath === '' && skipTopLevelKeys.has(k)) {
+        out[k] = v;
+        continue;
+      }
       const childPath = fieldPath ? `${fieldPath}.${k}` : k;
-      out[k] = interpolateEnvValues(v, env, childPath);
+      out[k] = interpolateEnvValues(v, env, childPath, skipTopLevelKeys);
     }
     return out;
   }

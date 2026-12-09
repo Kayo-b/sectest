@@ -10,6 +10,7 @@ import {
   runSectest,
   SectestError,
   TOOL_VERSION,
+  validateAuthzRulesAgainstSurface,
   type ExitCode,
   type Layer,
   type Severity,
@@ -159,13 +160,15 @@ export async function runCli(
     .action(async (opts: { config: string }) => {
       const contract = await loadDomainContract(opts.config, {}, io.env);
       const surface = await discoverTargetSurface(contract);
+      validateAuthzRulesAgainstSurface(contract.authz, surface);
       const publicCount = surface.operations.filter((o) => o.isDeclaredPublic).length;
       const undeclaredCount = surface.operations.filter(
         (o) => !o.isDeclaredPublic && o.effectiveSecurity.length === 0,
       ).length;
+      const authzRuleCount = contract.authz?.rules.length ?? 0;
 
       io.stdout(
-        `Valid contract "${surface.targetName}" (OpenAPI ${surface.openApiVersion}, stage=${contract.stage}, operations=${surface.operations.length}, declaredPublic=${publicCount}, undeclaredUnsecured=${undeclaredCount})`,
+        `Valid contract "${surface.targetName}" (OpenAPI ${surface.openApiVersion}, stage=${contract.stage}, operations=${surface.operations.length}, declaredPublic=${publicCount}, undeclaredUnsecured=${undeclaredCount}, authzRules=${authzRuleCount})`,
       );
       exitCode = 0;
     });

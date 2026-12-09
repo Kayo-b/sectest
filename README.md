@@ -8,22 +8,29 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 
 ## Scope
 
-### Implemented (Layer 1 + Passive Hygiene)
+### Implemented (Layer 1 + Layer 2 + Passive Hygiene)
 - **OpenAPI 3.0 / 3.1 surface discovery:** Resolves local `$ref` definitions, OpenAPI global/operation security inheritance, and deterministic path-parameter sentinels.
-- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers, enforces strict TLS certificate verification, and disables automatic redirect following.
-- **Layer 1 auth boundary checks:**
+- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (including `authz`), enforces strict TLS certificate verification, and disables automatic redirect following.
+- **Layer 1 auth boundary checks (`auth`, `prod-safe`):**
   - `auth.missing-credential` (`critical`) / `auth.error-on-unauthenticated` (`high`) / `auth.unexpected-unauthenticated-status` (`medium`)
   - `auth.empty-credential-accepted` (`critical`) — detects endpoints accepting empty or whitespace-only API keys or bearer/basic headers
   - `auth.invalid-credential-accepted` (`critical`) — detects fail-open authorizers accepting dummy invalid credentials
   - `auth.undeclared-public-route` (`high`) — flags OpenAPI operations with no effective security scheme not explicitly listed in `publicRoutes`
-- **Passive response hygiene (zero extra requests):**
+- **Layer 2 authorization matrix (`authz`, `test` stage only):**
+  - Pluggable runtime credential resolution (`bearer-env`, `api-key-env`, `basic-env`, `oauth2-client-credentials`, `http-login`, and custom `CredentialProvider` plugins) — no hardcoded secrets allowed in `sectest.yaml`, lazy per-run token caching, strict TLS.
+  - `authz.cross-tenant-access` (`critical`) — detects horizontal BOLA/IDOR cross-tenant access
+  - `authz.privilege-escalation` (`critical`) — detects vertical BFLA role escalation
+  - `authz.cross-tenant-data-leak` (`high`) — detects tenant markers leaked in denied (`403`/`404`) responses
+  - `authz.error-on-denied-access` (`high`) / `authz.unexpected-deny-status` (`medium`)
+  - `authz.allowed-persona-denied` (`medium`) — detects expired/broken allow-persona tokens preventing false-negative passes
+  - `authz.unmapped-operation` (`low`) — flags protected OpenAPI operations without an `authz.rules` entry
+- **Passive response hygiene (`hygiene`, zero extra requests):**
   - `hygiene.stack-trace-leak` (`medium`) — detects Node, Java, Python, Go, and SQL error traces
   - `hygiene.cors-wildcard-credentials` (`high`) — detects `*` / reflected untrusted `Origin` paired with `Access-Control-Allow-Credentials: true`
   - `hygiene.secret-in-response` (`high`) — detects leaked private keys, AWS keys, GitHub tokens, and unexpected JWTs with automatic `[REDACTED]` evidence masking
-- **CI policy & reporting:** Deterministic fingerprints, expiring baseline suppressions, configurable severity gate (`--fail-on`), exit codes (`0` pass, `1` finding above threshold, `2` config/guardrail/transport error), and `cli`, `json`, `junit`, and `sarif` (SARIF 2.1.0) outputs.
+- **CI policy & reporting:** Deterministic (and persona-discriminated) fingerprints, expiring baseline suppressions, configurable severity gate (`--fail-on`), exit codes (`0` pass, `1` finding above threshold, `2` config/guardrail/transport error), and `cli`, `json`, `junit`, and `sarif` (SARIF 2.1.0) outputs.
 
 ### Planned Roadmap
-- **Layer 2 (`authz-matrix-engine`):** Domain-owned Role × Tenant authorization matrix (BOLA/IDOR and BFLA) with pluggable credential providers (test stage only).
 - **Layer 3 (`input-boundary-probes`):** Schema-driven bounded probes for NUL bytes, oversized strings, and type confusion (test stage only).
 - **Phase 2+ Pluggable Packs:** Playwright browser checks (CSP, cookie flags, token storage), headless OWASP ZAP adapter fed by QA traffic, and future enterprise adapters.
 
@@ -63,6 +70,57 @@ baseline:
     reason: "Tracked in SEC-123"
     expires: "2027-01-15"
 
+# Optional Layer 2 (test stage only; ignored in --stage prod)
+personas:
+  tenantA_admin:
+    type: bearer-env
+    env: TENANT_A_ADMIN_TOKEN
+    tenant: tenantA
+    role: admin
+  tenantA_member:
+    type: http-login
+    url: ${LOGIN_URL}
+    body:
+      username: member-a
+    bodyEnv:
+      password: TENANT_A_MEMBER_PASSWORD
+    tokenPath: data.accessToken
+    tenant: tenantA
+    role: member
+  tenantB_admin:
+    type: oauth2-client-credentials
+    tokenUrl: ${OAUTH_TOKEN_URL}
+    clientIdEnv: TENANT_B_CLIENT_ID
+    clientSecretEnv: TENANT_B_CLIENT_SECRET
+    tenant: tenantB
+    role: admin
+
+authz:
+  reportUnmappedOperations: true
+  tenants:
+    tenantA:
+      params:
+        accountId: "11111111-1111-4111-8111-111111111111"
+        userId: "user-a-1"
+      forbiddenLeakMarkers:
+        - "alice@tenant-a.example"
+  rules:
+    - operationId: listAccountUsers
+      targetTenant: tenantA
+      allow: [tenantA_admin]
+      deny:
+        - persona: tenantB_admin
+          classification: cross-tenant
+    - operationId: deleteAccountUser
+      targetTenant: tenantA
+      allow: [tenantA_admin]
+      verifyAllow: false
+      deny:
+        - persona: tenantA_member
+          classification: privilege-escalation
+        - persona: tenantB_admin
+          classification: cross-tenant
+
 policy:
   failOn: high # critical | high | medium | low | info
 
@@ -87,10 +145,11 @@ TARGET_BASE_URL=https://api.example.com npx sectest run -c sectest.yaml --stage 
 Run against test stage and export CI artifacts:
 
 ```bash
-# SARIF 2.1.0 (GitHub Code Scanning / security dashboards)
+# Run Layer 1 + Layer 2 authorization matrix against test stage with SARIF 2.1.0 output
 TARGET_BASE_URL=https://staging.example.com npx sectest run \
   -c sectest.yaml \
   --stage test \
+  --layers auth,authz,hygiene \
   --fail-on high \
   --format sarif \
   -o results.sarif

@@ -35,8 +35,9 @@ export const cliReporter: Reporter = {
       lines.push('');
       lines.push('Active Findings:');
       for (const f of active) {
+        const personaSuffix = f.persona ? ` [persona: ${f.persona}]` : '';
         lines.push(
-          `  [${f.severity.toUpperCase()}] ${f.ruleId} (${f.operation.method} ${f.operation.path}) [${f.fingerprint}]`,
+          `  [${f.severity.toUpperCase()}] ${f.ruleId} (${f.operation.method} ${f.operation.path})${personaSuffix} [${f.fingerprint}]`,
         );
         lines.push(`    ${f.message}`);
         lines.push(`    Remediation: ${f.remediation}`);

@@ -1,6 +1,7 @@
 import {
   SectestError,
   type ActiveCheck,
+  type CredentialProvider,
   type Layer,
   type PassiveInspector,
   type Reporter,
@@ -10,6 +11,7 @@ export class PluginRegistry {
   private readonly activeChecks = new Map<string, ActiveCheck>();
   private readonly passiveInspectors = new Map<string, PassiveInspector>();
   private readonly reporters = new Map<string, Reporter>();
+  private readonly credentialProviders = new Map<string, CredentialProvider>();
 
   registerCheck(check: ActiveCheck): this {
     this.activeChecks.set(check.id, check);
@@ -24,6 +26,15 @@ export class PluginRegistry {
   registerReporter(reporter: Reporter): this {
     this.reporters.set(reporter.format, reporter);
     return this;
+  }
+
+  registerCredentialProvider(provider: CredentialProvider): this {
+    this.credentialProviders.set(provider.type, provider);
+    return this;
+  }
+
+  getCredentialProviders(): Map<string, CredentialProvider> {
+    return new Map(this.credentialProviders);
   }
 
   getActiveChecks(): ActiveCheck[] {

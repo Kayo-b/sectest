@@ -1,6 +1,8 @@
 import { loadDomainContract, type ContractLoadOverrides } from './config/loader.js';
 import { discoverTargetSurface } from './surface/openapi.js';
+import { CredentialResolver } from './auth/resolver.js';
 import { BUILT_IN_AUTH_CHECKS } from './checks/auth/index.js';
+import { BUILT_IN_AUTHZ_CHECKS, validateAuthzRulesAgainstSurface } from './checks/authz/index.js';
 import { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
 import { PluginRegistry } from './engine/registry.js';
 import { executeEngineRun } from './engine/runner.js';
@@ -14,13 +16,16 @@ export const TOOL_VERSION = '0.1.0';
 export * from './surface/types.js';
 export * from './engine/types.js';
 export * from './config/schema.js';
+export * from './auth/types.js';
 export { loadDomainContract, type ContractLoadOverrides } from './config/loader.js';
 export { discoverTargetSurface } from './surface/openapi.js';
+export { CredentialResolver } from './auth/resolver.js';
 export { PluginRegistry } from './engine/registry.js';
 export { executeEngineRun } from './engine/runner.js';
 export { ProbeClient } from './http/probe-client.js';
 export { REDACTED, redactHeaders, redactText, redactUrl } from './http/redactor.js';
 export { BUILT_IN_AUTH_CHECKS } from './checks/auth/index.js';
+export { BUILT_IN_AUTHZ_CHECKS, validateAuthzRulesAgainstSurface } from './checks/authz/index.js';
 export { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
 export { BUILT_IN_REPORTERS } from './reporters/index.js';
 export { computeFingerprint } from './policy/fingerprint.js';
@@ -30,6 +35,9 @@ export { evaluatePolicyGate, SEVERITY_RANK } from './policy/gate.js';
 export function createDefaultRegistry(): PluginRegistry {
   const registry = new PluginRegistry();
   for (const check of BUILT_IN_AUTH_CHECKS) {
+    registry.registerCheck(check);
+  }
+  for (const check of BUILT_IN_AUTHZ_CHECKS) {
     registry.registerCheck(check);
   }
   for (const inspector of BUILT_IN_PASSIVE_INSPECTORS) {
@@ -58,12 +66,21 @@ export async function runSectest(options: RunSectestOptions): Promise<RunReport>
     options.env,
   );
   const surface = await discoverTargetSurface(contract);
+  const credentialResolver = new CredentialResolver({
+    personas: contract.personas,
+    customProviders: registry.getCredentialProviders(),
+    env: options.env,
+    timeoutMs: contract.http.timeoutMs,
+  });
 
   const engineResult = await executeEngineRun({
     surface,
     stage: contract.stage,
     registry,
     requestedLayers: options.layers,
+    authz: contract.authz,
+    credentialResolver,
+    pathParams: contract.pathParams,
     timeoutMs: contract.http.timeoutMs,
     concurrency: contract.http.concurrency,
     delayMs: contract.http.delayMs,
