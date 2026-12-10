@@ -238,6 +238,24 @@ export const ZapConfigSchema = z
   })
   .strict();
 
+export const BrowserConfigSchema = z
+  .object({
+    baseUrl: z
+      .string()
+      .trim()
+      .url('browser.baseUrl must be a valid URL')
+      .refine(
+        (u) => u.startsWith('http://') || u.startsWith('https://'),
+        'browser.baseUrl must use http:// or https://',
+      )
+      .optional(),
+    routes: z.array(z.string().trim().min(1).startsWith('/', 'Browser routes must start with "/"')).default([]),
+    storageStatePath: z.string().trim().min(1).optional(),
+    sessionCookiePatterns: z.array(z.string().trim().min(1)).default([]),
+    timeoutMs: z.number().int().min(1_000).max(120_000).default(15_000),
+  })
+  .strict();
+
 export const ContractSchema = z
   .object({
     target: z.object({
@@ -272,6 +290,7 @@ export const ContractSchema = z
     authz: AuthzConfigSchema.optional(),
     input: InputConfigSchema.optional(),
     zap: ZapConfigSchema.optional(),
+    browser: BrowserConfigSchema.optional(),
   })
   .superRefine((contract, ctx) => {
     const personas = contract.personas;
@@ -340,6 +359,7 @@ export type InputConfig = z.infer<typeof InputConfigSchema>;
 export type ZapMode = z.infer<typeof ZapModeSchema>;
 export type ZapRunner = z.infer<typeof ZapRunnerSchema>;
 export type ZapConfig = z.infer<typeof ZapConfigSchema>;
+export type BrowserConfig = z.infer<typeof BrowserConfigSchema>;
 export type RawDomainContract = z.infer<typeof ContractSchema>;
 
 export interface ResolvedDomainContract extends Omit<RawDomainContract, 'stage'> {

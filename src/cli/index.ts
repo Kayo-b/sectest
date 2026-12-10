@@ -11,6 +11,7 @@ import {
   SectestError,
   TOOL_VERSION,
   validateAuthzRulesAgainstSurface,
+  type BrowserDriver,
   type ExitCode,
   type Layer,
   type Severity,
@@ -27,6 +28,7 @@ export interface CliIo {
   env?: Record<string, string | undefined>;
   now?: Date;
   zapExecutor?: ZapExecutor;
+  browserDriver?: BrowserDriver;
 }
 
 function parseStage(value: string): Stage {
@@ -140,6 +142,7 @@ export async function runCli(
         layers: opts.layers ? parseLayers(opts.layers) : undefined,
         registry,
         zapExecutor: io.zapExecutor,
+        browserDriver: io.browserDriver,
         env: io.env,
         now: io.now,
       });

@@ -270,4 +270,26 @@ zap:
       message: expect.stringContaining('missing_zap_persona'),
     });
   });
+
+  it('validates optional browser section defaults and route format', async () => {
+    const valid = await writeTempContract(`
+target:
+  name: b2b-web
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+browser:
+  baseUrl: https://app.example.com
+  routes:
+    - /login
+    - /dashboard
+`);
+
+    const contract = await loadDomainContract(valid, {}, {});
+    expect(contract.browser).toEqual({
+      baseUrl: 'https://app.example.com',
+      routes: ['/login', '/dashboard'],
+      sessionCookiePatterns: [],
+      timeoutMs: 15_000,
+    });
+  });
 });

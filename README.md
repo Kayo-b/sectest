@@ -8,9 +8,9 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 
 ## Scope
 
-### Implemented (Layers 1–3 + Passive Hygiene + Headless OWASP ZAP Adapter)
+### Implemented (Layers 1–3 + Layer 6 Browser Pack + Passive Hygiene + Headless OWASP ZAP Adapter)
 - **OpenAPI 3.0 / 3.1 surface discovery:** Resolves local `$ref` definitions, OpenAPI global/operation security inheritance, parameter `maxLength` constraints, JSON `requestBody` schemas, and deterministic path-parameter sentinels.
-- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`, `external`), enforces strict TLS certificate verification, and disables automatic redirect following.
+- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`, `browser`, `external`), enforces strict TLS certificate verification, and disables automatic redirect following.
 - **Layer 1 auth boundary checks (`auth`, `prod-safe`):**
   - `auth.missing-credential` (`critical`) / `auth.error-on-unauthenticated` (`high`) / `auth.unexpected-unauthenticated-status` (`medium`)
   - `auth.empty-credential-accepted` (`critical`) — detects endpoints accepting empty or whitespace-only API keys or bearer/basic headers
@@ -33,6 +33,12 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
   - Generates OpenAPI-scoped ZAP Automation Framework plans (zero blind spidering) with `passive` (default) or bounded `active` modes.
   - Injects `CredentialResolver` persona auth via runtime environment variables (never written to plan YAML or process argv).
   - Normalizes ZAP `traditional-json` alerts to `zap.<pluginid>` mapped back to OpenAPI path templates for unified expiring baselines and CLI/JSON/JUnit/SARIF reporting.
+- **Layer 6 browser security pack (`browser`, `test` stage only, optional Playwright):**
+  - `browser.csp-missing` (`medium`) / `browser.csp-unsafe-directive` (`medium`) — enforces non-report-only CSP without `'unsafe-inline'`, `'unsafe-eval'`, or `*`
+  - `browser.clickjacking-unprotected` (`medium`) / `browser.missing-nosniff` (`low`)
+  - `browser.cookie-missing-httponly` (`high`, excluding CSRF cookies) / `browser.cookie-missing-secure` (`high`) / `browser.cookie-weak-samesite` (`medium`)
+  - `browser.token-in-web-storage` (`high`) — detects JWTs, Bearer tokens, and auth keys in `localStorage`/`sessionStorage` with automatic `[REDACTED]` masking
+  - Usable both via CLI (`--layers browser`, dynamically loading optional `playwright`) and inline inside existing Playwright E2E suites via `inspectPlaywrightPage(page, { responseHeaders })`.
 - **Passive response hygiene (`hygiene`, zero extra requests):**
   - `hygiene.stack-trace-leak` (`medium`) — detects Node, Java, Python, Go, and SQL error traces
   - `hygiene.cors-wildcard-credentials` (`high`) — detects `*` / reflected untrusted `Origin` paired with `Access-Control-Allow-Credentials: true`
@@ -40,7 +46,6 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 - **CI policy & reporting:** Deterministic (and subject-discriminated) fingerprints, expiring baseline suppressions, configurable severity gate (`--fail-on`), exit codes (`0` pass, `1` finding above threshold, `2` config/guardrail/transport error), and `cli`, `json`, `junit`, and `sarif` (SARIF 2.1.0) outputs.
 
 ### Planned Roadmap
-- **Layer 6 (`browser-security-pack`, proposed):** Optional Playwright pack for CSP, clickjacking, cookie flags, and web-storage token checks.
 - **Enterprise adapters:** Org SSO/Vault credential providers, policy sync, log-sink hygiene, and dashboards.
 
 ### Out of Scope
@@ -148,6 +153,14 @@ zap:
   maxRuleDurationInMins: 2
   excludePluginIds: ["10027"]
 
+# Optional Layer 6 browser checks (test stage only; requires optional `playwright` for CLI mode)
+browser:
+  baseUrl: https://app.example.com
+  routes:
+    - /login
+    - /dashboard
+  timeoutMs: 15000
+
 policy:
   failOn: high # critical | high | medium | low | info
 
@@ -189,6 +202,10 @@ TARGET_BASE_URL=https://staging.example.com npx sectest run \
   --fail-on high \
   --format sarif \
   -o zap-results.sarif
+
+# Inline Playwright E2E test hook (reuses your existing authenticated Playwright Page)
+# import { inspectPlaywrightPage } from 'sectest';
+# const findings = await inspectPlaywrightPage(page, { responseHeaders });
 
 # JUnit XML (CI test reports)
 TARGET_BASE_URL=https://staging.example.com npx sectest run \

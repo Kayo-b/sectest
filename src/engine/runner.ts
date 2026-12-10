@@ -1,6 +1,7 @@
 import { READ_ONLY_METHODS, type SurfaceOperation, type TargetSurface } from '../surface/types.js';
-import type { AuthzConfig, InputConfig, ZapConfig } from '../config/schema.js';
+import type { AuthzConfig, BrowserConfig, InputConfig, ZapConfig } from '../config/schema.js';
 import type { ZapExecutor } from '../checks/external/zap-types.js';
+import type { BrowserDriver } from '../checks/browser/types.js';
 import { validateAuthzRulesAgainstSurface } from '../checks/authz/match.js';
 import { ProbeClient } from '../http/probe-client.js';
 import {
@@ -25,6 +26,8 @@ export interface EngineRunOptions {
   input?: InputConfig;
   zap?: ZapConfig;
   zapExecutor?: ZapExecutor;
+  browser?: BrowserConfig;
+  browserDriver?: BrowserDriver;
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;
   timeoutMs?: number;
@@ -172,6 +175,8 @@ export async function executeEngineRun(
       input: options.input,
       zap: options.zap,
       zapExecutor: options.zapExecutor,
+      browser: options.browser,
+      browserDriver: options.browserDriver,
       explicitLayers: options.requestedLayers,
       credentialResolver: options.credentialResolver,
       pathParams: options.pathParams,
