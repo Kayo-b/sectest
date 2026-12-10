@@ -15,6 +15,7 @@ import {
   type Layer,
   type Severity,
   type Stage,
+  type ZapExecutor,
 } from '../index.js';
 
 const VALID_STAGES = new Set<Stage>(['prod', 'test']);
@@ -25,6 +26,7 @@ export interface CliIo {
   stderr: (text: string) => void;
   env?: Record<string, string | undefined>;
   now?: Date;
+  zapExecutor?: ZapExecutor;
 }
 
 function parseStage(value: string): Stage {
@@ -137,6 +139,7 @@ export async function runCli(
         },
         layers: opts.layers ? parseLayers(opts.layers) : undefined,
         registry,
+        zapExecutor: io.zapExecutor,
         env: io.env,
         now: io.now,
       });

@@ -8,9 +8,9 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 
 ## Scope
 
-### Implemented (Layer 1 + Layer 2 + Layer 3 + Passive Hygiene)
+### Implemented (Layers 1–3 + Passive Hygiene + Headless OWASP ZAP Adapter)
 - **OpenAPI 3.0 / 3.1 surface discovery:** Resolves local `$ref` definitions, OpenAPI global/operation security inheritance, parameter `maxLength` constraints, JSON `requestBody` schemas, and deterministic path-parameter sentinels.
-- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`), enforces strict TLS certificate verification, and disables automatic redirect following.
+- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`, `external`), enforces strict TLS certificate verification, and disables automatic redirect following.
 - **Layer 1 auth boundary checks (`auth`, `prod-safe`):**
   - `auth.missing-credential` (`critical`) / `auth.error-on-unauthenticated` (`high`) / `auth.unexpected-unauthenticated-status` (`medium`)
   - `auth.empty-credential-accepted` (`critical`) — detects endpoints accepting empty or whitespace-only API keys or bearer/basic headers
@@ -29,6 +29,10 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
   - `input.length-limit-server-error` (`high`) / `input.length-limit-missing` (`medium`) — oversized strings exceeding OpenAPI `maxLength` or `defaultMaxLength` ceiling
   - `input.type-confusion-server-error` (`high`) / `input.type-confusion-accepted` (`medium`) — deterministic wrong types on typed params and JSON fields
   - `input.probe-blocked-by-auth` (`low`) — flags when `input.persona` gets `401`/`403` before reaching validation
+- **External headless OWASP ZAP adapter (`external`, `test` stage only, opt-in):**
+  - Generates OpenAPI-scoped ZAP Automation Framework plans (zero blind spidering) with `passive` (default) or bounded `active` modes.
+  - Injects `CredentialResolver` persona auth via runtime environment variables (never written to plan YAML or process argv).
+  - Normalizes ZAP `traditional-json` alerts to `zap.<pluginid>` mapped back to OpenAPI path templates for unified expiring baselines and CLI/JSON/JUnit/SARIF reporting.
 - **Passive response hygiene (`hygiene`, zero extra requests):**
   - `hygiene.stack-trace-leak` (`medium`) — detects Node, Java, Python, Go, and SQL error traces
   - `hygiene.cors-wildcard-credentials` (`high`) — detects `*` / reflected untrusted `Origin` paired with `Access-Control-Allow-Credentials: true`
@@ -36,7 +40,8 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 - **CI policy & reporting:** Deterministic (and subject-discriminated) fingerprints, expiring baseline suppressions, configurable severity gate (`--fail-on`), exit codes (`0` pass, `1` finding above threshold, `2` config/guardrail/transport error), and `cli`, `json`, `junit`, and `sarif` (SARIF 2.1.0) outputs.
 
 ### Planned Roadmap
-- **Phase 2+ Pluggable Packs:** Playwright browser checks (CSP, cookie flags, token storage), headless OWASP ZAP adapter fed by QA traffic, and future enterprise adapters.
+- **Layer 6 (`browser-security-pack`, proposed):** Optional Playwright pack for CSP, clickjacking, cookie flags, and web-storage token checks.
+- **Enterprise adapters:** Org SSO/Vault credential providers, policy sync, log-sink hygiene, and dashboards.
 
 ### Out of Scope
 - Network/port scanning and host discovery
@@ -133,6 +138,16 @@ input:
   probes: [nul-byte, length-limit, type-confusion]
   excludeOperations: []
 
+# Optional Headless OWASP ZAP adapter (test stage / nightly only; OpenAPI-scoped, no blind spidering)
+zap:
+  mode: passive # passive (default) | active
+  runner: docker # docker | local
+  image: ghcr.io/zaproxy/zaproxy:stable
+  persona: tenantA_admin
+  timeoutMs: 300000
+  maxRuleDurationInMins: 2
+  excludePluginIds: ["10027"]
+
 policy:
   failOn: high # critical | high | medium | low | info
 
@@ -165,6 +180,15 @@ TARGET_BASE_URL=https://staging.example.com npx sectest run \
   --fail-on high \
   --format sarif \
   -o results.sarif
+
+# Nightly / pre-release deep scan with headless OWASP ZAP (Docker or local zap.sh)
+TARGET_BASE_URL=https://staging.example.com npx sectest run \
+  -c sectest.yaml \
+  --stage test \
+  --layers external \
+  --fail-on high \
+  --format sarif \
+  -o zap-results.sarif
 
 # JUnit XML (CI test reports)
 TARGET_BASE_URL=https://staging.example.com npx sectest run \

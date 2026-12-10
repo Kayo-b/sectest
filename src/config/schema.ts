@@ -222,6 +222,22 @@ export const InputConfigSchema = z
   })
   .strict();
 
+export const ZapModeSchema = z.enum(['passive', 'active']);
+export const ZapRunnerSchema = z.enum(['docker', 'local']);
+
+export const ZapConfigSchema = z
+  .object({
+    mode: ZapModeSchema.default('passive'),
+    runner: ZapRunnerSchema.default('docker'),
+    image: z.string().trim().min(1).default('ghcr.io/zaproxy/zaproxy:stable'),
+    binaryPath: z.string().trim().min(1).default('zap.sh'),
+    persona: z.string().trim().min(1).optional(),
+    timeoutMs: z.number().int().min(5_000).max(3_600_000).default(300_000),
+    maxRuleDurationInMins: z.number().int().min(1).max(60).default(2),
+    excludePluginIds: z.array(z.string().trim().min(1)).default([]),
+  })
+  .strict();
+
 export const ContractSchema = z
   .object({
     target: z.object({
@@ -255,6 +271,7 @@ export const ContractSchema = z
     personas: z.record(z.string(), PersonaSchema).default({}),
     authz: AuthzConfigSchema.optional(),
     input: InputConfigSchema.optional(),
+    zap: ZapConfigSchema.optional(),
   })
   .superRefine((contract, ctx) => {
     const personas = contract.personas;
@@ -264,6 +281,14 @@ export const ContractSchema = z
         code: 'custom',
         path: ['input', 'persona'],
         message: `Unknown input.persona "${contract.input.persona}" (not declared in personas)`,
+      });
+    }
+
+    if (contract.zap?.persona && !(contract.zap.persona in personas)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['zap', 'persona'],
+        message: `Unknown zap.persona "${contract.zap.persona}" (not declared in personas)`,
       });
     }
 
@@ -312,6 +337,9 @@ export type AuthzRuleConfig = z.infer<typeof AuthzRuleSchema>;
 export type AuthzConfig = z.infer<typeof AuthzConfigSchema>;
 export type InputProbeKind = z.infer<typeof InputProbeKindSchema>;
 export type InputConfig = z.infer<typeof InputConfigSchema>;
+export type ZapMode = z.infer<typeof ZapModeSchema>;
+export type ZapRunner = z.infer<typeof ZapRunnerSchema>;
+export type ZapConfig = z.infer<typeof ZapConfigSchema>;
 export type RawDomainContract = z.infer<typeof ContractSchema>;
 
 export interface ResolvedDomainContract extends Omit<RawDomainContract, 'stage'> {

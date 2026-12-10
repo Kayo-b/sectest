@@ -228,4 +228,46 @@ input:
       message: expect.stringContaining('unknown_persona'),
     });
   });
+
+  it('validates zap section defaults and rejects unknown zap.persona', async () => {
+    const valid = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+personas:
+  scanner:
+    type: bearer-env
+    env: SCANNER_TOK
+zap:
+  persona: scanner
+`);
+
+    const contract = await loadDomainContract(valid, {}, {});
+    expect(contract.zap).toEqual({
+      mode: 'passive',
+      runner: 'docker',
+      image: 'ghcr.io/zaproxy/zaproxy:stable',
+      binaryPath: 'zap.sh',
+      persona: 'scanner',
+      timeoutMs: 300_000,
+      maxRuleDurationInMins: 2,
+      excludePluginIds: [],
+    });
+
+    const invalid = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+zap:
+  persona: missing_zap_persona
+`);
+
+    await expect(loadDomainContract(invalid, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+      message: expect.stringContaining('missing_zap_persona'),
+    });
+  });
 });

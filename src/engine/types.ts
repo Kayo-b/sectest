@@ -1,5 +1,6 @@
 import type { HttpMethod, SurfaceOperation, TargetSurface } from '../surface/types.js';
-import type { AuthzConfig, InputConfig } from '../config/schema.js';
+import type { AuthzConfig, InputConfig, ZapConfig } from '../config/schema.js';
+import type { ZapExecutor } from '../checks/external/zap-types.js';
 
 export type Stage = 'prod' | 'test';
 
@@ -108,6 +109,8 @@ export interface CheckExecutionContext {
   probeClient: ProbeClientInterface;
   authz?: AuthzConfig;
   input?: InputConfig;
+  zap?: ZapConfig;
+  zapExecutor?: ZapExecutor;
   explicitLayers?: Layer[];
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;
