@@ -8,9 +8,9 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
 
 ## Scope
 
-### Implemented (Layers 1–3 + Layer 6 Browser Pack + Passive Hygiene + Headless OWASP ZAP Adapter)
+### Implemented (Layers 1–3 + Layer 6 Browser Pack + Passive Hygiene + Headless OWASP ZAP + HAR Capture + Exploratory LLM Agent)
 - **OpenAPI 3.0 / 3.1 surface discovery:** Resolves local `$ref` definitions, OpenAPI global/operation security inheritance, parameter `maxLength` constraints, JSON `requestBody` schemas, and deterministic path-parameter sentinels.
-- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`, `browser`, `external`), enforces strict TLS certificate verification, and disables automatic redirect following.
+- **Stage safety guardrails:** Fail-safe default `--stage prod` restricts HTTP probes strictly to read-only methods (`GET`, `HEAD`, `OPTIONS`), blocks test-only check layers (`authz`, `input`, `browser`, `external`, `exploratory`), enforces strict TLS certificate verification, and disables automatic redirect following.
 - **Layer 1 auth boundary checks (`auth`, `prod-safe`):**
   - `auth.missing-credential` (`critical`) / `auth.error-on-unauthenticated` (`high`) / `auth.unexpected-unauthenticated-status` (`medium`)
   - `auth.empty-credential-accepted` (`critical`) — detects endpoints accepting empty or whitespace-only API keys or bearer/basic headers
@@ -43,6 +43,10 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
   - `har.passive` (`prod-safe`) — runs all passive hygiene inspectors offline against recorded HAR responses with zero live traffic
   - `har.shadow-endpoint` (`medium`, `prod-safe`) — flags undocumented endpoints observed in QA traffic that are missing from OpenAPI
   - `har.replay-unauthenticated-access` (`critical`, `test` only) & `har.replay-cross-persona-access` (`critical`, `test` only) — replays real QA-captured authenticated `2xx` requests stripped of auth and swapped with `har.replayAsPersonas` to catch BOLA/IDOR on real resource IDs
+- **Sandboxed exploratory LLM agent (`exploratory`, `test` stage only, opt-in):**
+  - Connects to any OpenAI-compatible `/v1/chat/completions` endpoint — defaults to local Ollama `qwen4:35b-a3b-nvfp4` (`http://localhost:11434/v1`) and switches seamlessly to hosted VPS/AWS vLLM or SGLang via `exploratory.baseUrl` + `exploratory.apiKeyEnv`.
+  - Code-enforced sandbox: relative `/`-prefixed single-host path lock (zero off-host SSRF), persona-blind auth via `CredentialResolver` (model never sees raw tokens or env var names), hard `maxSteps`/`maxRequests` budgets, and an `ExchangeLedger` that rejects hallucinated findings without a verified `exchangeId`.
+  - Exports redacted JSONL trajectories (`--trace-out traces.jsonl`) for benchmarking and future LoRA fine-tuning.
 - **Passive response hygiene (`hygiene`, zero extra requests):**
   - `hygiene.stack-trace-leak` (`medium`) — detects Node, Java, Python, Go, and SQL error traces
   - `hygiene.cors-wildcard-credentials` (`high`) — detects `*` / reflected untrusted `Origin` paired with `Access-Control-Allow-Credentials: true`
@@ -165,6 +169,18 @@ browser:
     - /dashboard
   timeoutMs: 15000
 
+# Optional Sandboxed Exploratory LLM Agent (test stage only; OpenAI-compatible API)
+exploratory:
+  baseUrl: http://localhost:11434/v1 # Local Ollama default; point to VPS/AWS vLLM endpoint in CI
+  model: qwen4:35b-a3b-nvfp4
+  # apiKeyEnv: EXPLORATORY_LLM_API_KEY # Optional Bearer token env var for hosted VPS/AWS endpoints
+  maxSteps: 15
+  maxRequests: 30
+  timeoutMs: 60000
+  temperature: 0.2
+  traceOut: ./artifacts/traces.jsonl
+  focus: [bola-idor, bfla-privilege-escalation, mass-assignment, business-logic]
+
 policy:
   failOn: high # critical | high | medium | low | info
 
@@ -207,6 +223,22 @@ TARGET_BASE_URL=https://staging.example.com npx sectest run \
   --format sarif \
   -o zap-results.sarif
 
+# Sandboxed exploratory LLM run against local Ollama (qwen4:35b-a3b-nvfp4) + HAR traffic + trace capture
+# 1. Start local Ollama: ollama serve
+# 2. Run exploratory layer (for VPS/AWS hosted vLLM/SGLang, set exploratory.baseUrl + exploratory.apiKeyEnv)
+TARGET_BASE_URL=https://staging.example.com npx sectest run \
+  -c sectest.yaml \
+  --stage test \
+  --layers exploratory \
+  --har ./qa-traffic.har \
+  --trace-out ./artifacts/traces.jsonl \
+  --format sarif \
+  -o exploratory.sarif
+
+# Fine-tuning workflow: collect redacted traces.jsonl across test targets, filter trajectories with
+# verifiedFindingRuleIds.length > 0 and rejectedFindingsCount === 0, and use them to benchmark or
+# LoRA fine-tune a base model before deploying to your hosted VPS/AWS endpoint.
+
 # Inline Playwright E2E test hook (reuses your existing authenticated Playwright Page)
 # import { inspectPlaywrightPage } from 'sectest';
 # const findings = await inspectPlaywrightPage(page, { responseHeaders });
@@ -232,6 +264,7 @@ sectest run -c <file>
   -o, --output <path>          Write report to file instead of stdout
   --base-url <url>             Override target.baseUrl
   --har <file>                 Path to Playwright/browser HAR 1.2 traffic capture
+  --trace-out <path>           Append redacted exploratory agent JSONL trajectory to this path
   --concurrency <n>            Max concurrent HTTP probes
   --timeout-ms <ms>            Per-request timeout in ms
   --delay-ms <ms>              Optional pacing delay between probes in ms

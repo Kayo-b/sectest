@@ -2,12 +2,14 @@ import type { HttpMethod, SurfaceOperation, TargetSurface } from '../surface/typ
 import type {
   AuthzConfig,
   BrowserConfig,
+  ExploratoryConfig,
   HarConfig,
   InputConfig,
   ZapConfig,
 } from '../config/schema.js';
 import type { ZapExecutor } from '../checks/external/zap-types.js';
 import type { BrowserDriver } from '../checks/browser/types.js';
+import type { LlmClient } from '../checks/exploratory/types.js';
 import type { HarTrafficSummary } from '../har/types.js';
 
 export type Stage = 'prod' | 'test';
@@ -112,6 +114,11 @@ export interface CredentialResolverInterface {
   resolve(personaName: string): Promise<ResolvedCredentials>;
 }
 
+export interface PersonaMeta {
+  tenant?: string;
+  role?: string;
+}
+
 export interface CheckExecutionContext {
   surface: TargetSurface;
   stage: Stage;
@@ -125,6 +132,11 @@ export interface CheckExecutionContext {
   browserDriver?: BrowserDriver;
   har?: HarConfig;
   harTraffic?: HarTrafficSummary;
+  exploratory?: ExploratoryConfig;
+  exploratoryTraceOut?: string;
+  llmClient?: LlmClient;
+  personasMeta?: Record<string, PersonaMeta>;
+  env?: Record<string, string | undefined>;
   passiveInspectors?: PassiveInspector[];
   explicitLayers?: Layer[];
   credentialResolver?: CredentialResolverInterface;

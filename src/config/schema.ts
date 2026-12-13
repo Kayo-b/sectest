@@ -269,6 +269,35 @@ export const HarConfigSchema = z
   })
   .strict();
 
+export const ExploratoryConfigSchema = z
+  .object({
+    baseUrl: z
+      .string()
+      .trim()
+      .url('exploratory.baseUrl must be a valid URL')
+      .refine(
+        (u) => u.startsWith('http://') || u.startsWith('https://'),
+        'exploratory.baseUrl must use http:// or https://',
+      )
+      .default('http://localhost:11434/v1'),
+    model: z.string().trim().min(1).default('qwen4:35b-a3b-nvfp4'),
+    apiKeyEnv: EnvVarNameSchema.optional(),
+    maxSteps: z.number().int().min(1).max(50).default(15),
+    maxRequests: z.number().int().min(1).max(100).default(30),
+    timeoutMs: z.number().int().min(5_000).max(600_000).default(60_000),
+    temperature: z.number().min(0).max(2).default(0.2),
+    traceOut: z.string().trim().min(1).optional(),
+    focus: z
+      .array(z.string().trim().min(1))
+      .default([
+        'bola-idor',
+        'bfla-privilege-escalation',
+        'mass-assignment',
+        'business-logic',
+      ]),
+  })
+  .strict();
+
 export const ContractSchema = z
   .object({
     target: z.object({
@@ -305,6 +334,7 @@ export const ContractSchema = z
     zap: ZapConfigSchema.optional(),
     browser: BrowserConfigSchema.optional(),
     har: HarConfigSchema.optional(),
+    exploratory: ExploratoryConfigSchema.optional(),
   })
   .superRefine((contract, ctx) => {
     const personas = contract.personas;
@@ -385,6 +415,7 @@ export type ZapRunner = z.infer<typeof ZapRunnerSchema>;
 export type ZapConfig = z.infer<typeof ZapConfigSchema>;
 export type BrowserConfig = z.infer<typeof BrowserConfigSchema>;
 export type HarConfig = z.infer<typeof HarConfigSchema>;
+export type ExploratoryConfig = z.infer<typeof ExploratoryConfigSchema>;
 export type RawDomainContract = z.infer<typeof ContractSchema>;
 
 export interface ResolvedDomainContract extends Omit<RawDomainContract, 'stage'> {
@@ -392,4 +423,5 @@ export interface ResolvedDomainContract extends Omit<RawDomainContract, 'stage'>
   configPath: string;
   resolvedOpenApiPath: string;
   resolvedHarPath?: string;
+  resolvedTraceOutPath?: string;
 }

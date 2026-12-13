@@ -1,7 +1,15 @@
 import { READ_ONLY_METHODS, type SurfaceOperation, type TargetSurface } from '../surface/types.js';
-import type { AuthzConfig, BrowserConfig, HarConfig, InputConfig, ZapConfig } from '../config/schema.js';
+import type {
+  AuthzConfig,
+  BrowserConfig,
+  ExploratoryConfig,
+  HarConfig,
+  InputConfig,
+  ZapConfig,
+} from '../config/schema.js';
 import type { ZapExecutor } from '../checks/external/zap-types.js';
 import type { BrowserDriver } from '../checks/browser/types.js';
+import type { LlmClient } from '../checks/exploratory/types.js';
 import type { HarTrafficSummary } from '../har/types.js';
 import { validateAuthzRulesAgainstSurface } from '../checks/authz/match.js';
 import { ProbeClient } from '../http/probe-client.js';
@@ -12,6 +20,7 @@ import {
   type Layer,
   type OperationExecutionRecord,
   type PassiveInspector,
+  type PersonaMeta,
   type RawFinding,
   type Stage,
 } from './types.js';
@@ -31,6 +40,11 @@ export interface EngineRunOptions {
   browserDriver?: BrowserDriver;
   har?: HarConfig;
   harTraffic?: HarTrafficSummary;
+  exploratory?: ExploratoryConfig;
+  exploratoryTraceOut?: string;
+  llmClient?: LlmClient;
+  personasMeta?: Record<string, PersonaMeta>;
+  env?: Record<string, string | undefined>;
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;
   timeoutMs?: number;
@@ -187,6 +201,11 @@ export async function executeEngineRun(
       browserDriver: options.browserDriver,
       har: options.har,
       harTraffic: options.harTraffic,
+      exploratory: options.exploratory,
+      exploratoryTraceOut: options.exploratoryTraceOut,
+      llmClient: options.llmClient,
+      personasMeta: options.personasMeta,
+      env: options.env,
       passiveInspectors: registry.getPassiveInspectors(),
       explicitLayers: options.requestedLayers,
       credentialResolver: options.credentialResolver,

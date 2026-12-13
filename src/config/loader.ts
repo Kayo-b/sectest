@@ -11,6 +11,7 @@ export interface ContractLoadOverrides {
   failOn?: Severity;
   baseUrl?: string;
   harFile?: string;
+  traceOut?: string;
   timeoutMs?: number;
   concurrency?: number;
   delayMs?: number;
@@ -135,6 +136,15 @@ export async function loadDomainContract(
         : path.resolve(configDir, rawHarFile)
     : undefined;
 
+  const rawTraceOut = overrides.traceOut ?? data.exploratory?.traceOut;
+  const resolvedTraceOutPath = rawTraceOut
+    ? path.isAbsolute(rawTraceOut)
+      ? rawTraceOut
+      : overrides.traceOut
+        ? path.resolve(rawTraceOut)
+        : path.resolve(configDir, rawTraceOut)
+    : undefined;
+
   return {
     ...data,
     target: {
@@ -153,5 +163,6 @@ export async function loadDomainContract(
     configPath: absoluteConfigPath,
     resolvedOpenApiPath: resolveOpenApiLocation(data.target.openapi, configDir),
     resolvedHarPath,
+    resolvedTraceOutPath,
   };
 }

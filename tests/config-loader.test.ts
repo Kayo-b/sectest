@@ -292,4 +292,57 @@ browser:
       timeoutMs: 15_000,
     });
   });
+
+  it('validates exploratory section defaults, traceOut resolution, and rejects invalid config', async () => {
+    const valid = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+exploratory:
+  traceOut: ./artifacts/traces.jsonl
+`);
+
+    const contract = await loadDomainContract(valid, {}, {});
+    expect(contract.exploratory).toEqual({
+      baseUrl: 'http://localhost:11434/v1',
+      model: 'qwen4:35b-a3b-nvfp4',
+      maxSteps: 15,
+      maxRequests: 30,
+      timeoutMs: 60_000,
+      temperature: 0.2,
+      traceOut: './artifacts/traces.jsonl',
+      focus: [
+        'bola-idor',
+        'bfla-privilege-escalation',
+        'mass-assignment',
+        'business-logic',
+      ],
+    });
+    expect(contract.resolvedTraceOutPath).toBe(
+      path.resolve(path.dirname(valid), './artifacts/traces.jsonl'),
+    );
+
+    const overridden = await loadDomainContract(
+      valid,
+      { traceOut: '/tmp/custom-traces.jsonl' },
+      {},
+    );
+    expect(overridden.resolvedTraceOutPath).toBe('/tmp/custom-traces.jsonl');
+
+    const invalid = await writeTempContract(`
+target:
+  name: b2b-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+exploratory:
+  baseUrl: ftp://localhost:11434/v1
+  maxSteps: 999
+`);
+
+    await expect(loadDomainContract(invalid, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+    });
+  });
 });

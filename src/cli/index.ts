@@ -14,6 +14,7 @@ import {
   type BrowserDriver,
   type ExitCode,
   type Layer,
+  type LlmClient,
   type Severity,
   type Stage,
   type ZapExecutor,
@@ -29,6 +30,7 @@ export interface CliIo {
   now?: Date;
   zapExecutor?: ZapExecutor;
   browserDriver?: BrowserDriver;
+  llmClient?: LlmClient;
 }
 
 function parseStage(value: string): Stage {
@@ -106,6 +108,7 @@ export async function runCli(
     .option('-o, --output <path>', 'Write report to a file instead of stdout')
     .option('--base-url <url>', 'Override target.baseUrl from contract')
     .option('--har <file>', 'Path to Playwright/browser HAR 1.2 traffic capture')
+    .option('--trace-out <path>', 'Append redacted exploratory agent JSONL trajectory to this path')
     .option('--concurrency <n>', 'Max concurrent HTTP probes')
     .option('--timeout-ms <ms>', 'Per-request timeout in milliseconds')
     .option('--delay-ms <ms>', 'Optional delay between probes in milliseconds')
@@ -118,6 +121,7 @@ export async function runCli(
       output?: string;
       baseUrl?: string;
       har?: string;
+      traceOut?: string;
       concurrency?: string;
       timeoutMs?: string;
       delayMs?: string;
@@ -132,6 +136,7 @@ export async function runCli(
           failOn: opts.failOn ? parseSeverity(opts.failOn) : undefined,
           baseUrl: opts.baseUrl,
           harFile: opts.har,
+          traceOut: opts.traceOut,
           concurrency: opts.concurrency
             ? parsePositiveInt(opts.concurrency, '--concurrency')
             : undefined,
@@ -146,6 +151,7 @@ export async function runCli(
         registry,
         zapExecutor: io.zapExecutor,
         browserDriver: io.browserDriver,
+        llmClient: io.llmClient,
         env: io.env,
         now: io.now,
       });

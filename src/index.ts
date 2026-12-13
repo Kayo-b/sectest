@@ -7,6 +7,7 @@ import { BUILT_IN_INPUT_CHECKS } from './checks/input/index.js';
 import { BUILT_IN_EXTERNAL_CHECKS, type ZapExecutor } from './checks/external/index.js';
 import { BUILT_IN_BROWSER_CHECKS, type BrowserDriver } from './checks/browser/index.js';
 import { BUILT_IN_HAR_CHECKS } from './checks/har/index.js';
+import { BUILT_IN_EXPLORATORY_CHECKS, type LlmClient } from './checks/exploratory/index.js';
 import { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
 import { loadHarTraffic } from './har/loader.js';
 import { PluginRegistry } from './engine/registry.js';
@@ -14,7 +15,7 @@ import { executeEngineRun } from './engine/runner.js';
 import { applyBaselines } from './policy/baseline.js';
 import { evaluatePolicyGate } from './policy/gate.js';
 import { BUILT_IN_REPORTERS } from './reporters/index.js';
-import type { Layer, RunReport } from './engine/types.js';
+import type { Layer, PersonaMeta, RunReport } from './engine/types.js';
 
 export const TOOL_VERSION = '0.1.0';
 
@@ -35,6 +36,7 @@ export { BUILT_IN_INPUT_CHECKS } from './checks/input/index.js';
 export * from './checks/external/index.js';
 export * from './checks/browser/index.js';
 export * from './checks/har/index.js';
+export * from './checks/exploratory/index.js';
 export * from './har/types.js';
 export { loadHarTraffic } from './har/loader.js';
 export { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
@@ -63,6 +65,9 @@ export function createDefaultRegistry(): PluginRegistry {
   for (const check of BUILT_IN_HAR_CHECKS) {
     registry.registerCheck(check);
   }
+  for (const check of BUILT_IN_EXPLORATORY_CHECKS) {
+    registry.registerCheck(check);
+  }
   for (const inspector of BUILT_IN_PASSIVE_INSPECTORS) {
     registry.registerPassiveInspector(inspector);
   }
@@ -79,6 +84,7 @@ export interface RunSectestOptions {
   registry?: PluginRegistry;
   zapExecutor?: ZapExecutor;
   browserDriver?: BrowserDriver;
+  llmClient?: LlmClient;
   env?: Record<string, string | undefined>;
   now?: Date;
 }
@@ -100,6 +106,13 @@ export async function runSectest(options: RunSectestOptions): Promise<RunReport>
     env: options.env,
     timeoutMs: contract.http.timeoutMs,
   });
+  const personasMeta: Record<string, PersonaMeta> = {};
+  for (const [name, personaCfg] of Object.entries(contract.personas)) {
+    personasMeta[name] = {
+      ...(personaCfg.tenant ? { tenant: personaCfg.tenant } : {}),
+      ...(personaCfg.role ? { role: personaCfg.role } : {}),
+    };
+  }
 
   const engineResult = await executeEngineRun({
     surface,
@@ -114,6 +127,11 @@ export async function runSectest(options: RunSectestOptions): Promise<RunReport>
     browserDriver: options.browserDriver,
     har: contract.har,
     harTraffic,
+    exploratory: contract.exploratory,
+    exploratoryTraceOut: contract.resolvedTraceOutPath,
+    llmClient: options.llmClient,
+    personasMeta,
+    env: options.env,
     credentialResolver,
     pathParams: contract.pathParams,
     timeoutMs: contract.http.timeoutMs,
