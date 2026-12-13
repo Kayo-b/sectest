@@ -6,7 +6,9 @@ import { BUILT_IN_AUTHZ_CHECKS, validateAuthzRulesAgainstSurface } from './check
 import { BUILT_IN_INPUT_CHECKS } from './checks/input/index.js';
 import { BUILT_IN_EXTERNAL_CHECKS, type ZapExecutor } from './checks/external/index.js';
 import { BUILT_IN_BROWSER_CHECKS, type BrowserDriver } from './checks/browser/index.js';
+import { BUILT_IN_HAR_CHECKS } from './checks/har/index.js';
 import { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
+import { loadHarTraffic } from './har/loader.js';
 import { PluginRegistry } from './engine/registry.js';
 import { executeEngineRun } from './engine/runner.js';
 import { applyBaselines } from './policy/baseline.js';
@@ -32,6 +34,9 @@ export { BUILT_IN_AUTHZ_CHECKS, validateAuthzRulesAgainstSurface } from './check
 export { BUILT_IN_INPUT_CHECKS } from './checks/input/index.js';
 export * from './checks/external/index.js';
 export * from './checks/browser/index.js';
+export * from './checks/har/index.js';
+export * from './har/types.js';
+export { loadHarTraffic } from './har/loader.js';
 export { BUILT_IN_PASSIVE_INSPECTORS } from './checks/hygiene/index.js';
 export { BUILT_IN_REPORTERS } from './reporters/index.js';
 export { computeFingerprint } from './policy/fingerprint.js';
@@ -53,6 +58,9 @@ export function createDefaultRegistry(): PluginRegistry {
     registry.registerCheck(check);
   }
   for (const check of BUILT_IN_BROWSER_CHECKS) {
+    registry.registerCheck(check);
+  }
+  for (const check of BUILT_IN_HAR_CHECKS) {
     registry.registerCheck(check);
   }
   for (const inspector of BUILT_IN_PASSIVE_INSPECTORS) {
@@ -83,6 +91,9 @@ export async function runSectest(options: RunSectestOptions): Promise<RunReport>
     options.env,
   );
   const surface = await discoverTargetSurface(contract);
+  const harTraffic = contract.resolvedHarPath
+    ? await loadHarTraffic(contract.resolvedHarPath, surface, contract.har)
+    : undefined;
   const credentialResolver = new CredentialResolver({
     personas: contract.personas,
     customProviders: registry.getCredentialProviders(),
@@ -101,6 +112,8 @@ export async function runSectest(options: RunSectestOptions): Promise<RunReport>
     zapExecutor: options.zapExecutor,
     browser: contract.browser,
     browserDriver: options.browserDriver,
+    har: contract.har,
+    harTraffic,
     credentialResolver,
     pathParams: contract.pathParams,
     timeoutMs: contract.http.timeoutMs,

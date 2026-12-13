@@ -10,6 +10,7 @@ export interface ContractLoadOverrides {
   stage?: Stage;
   failOn?: Severity;
   baseUrl?: string;
+  harFile?: string;
   timeoutMs?: number;
   concurrency?: number;
   delayMs?: number;
@@ -124,6 +125,15 @@ export async function loadDomainContract(
   const data = result.data;
   const effectiveStage: Stage = overrides.stage ?? data.stage ?? 'prod';
   const effectiveBaseUrl = (overrides.baseUrl ?? data.target.baseUrl).replace(/\/+$/, '');
+  const configDir = path.dirname(absoluteConfigPath);
+  const rawHarFile = overrides.harFile ?? data.har?.file;
+  const resolvedHarPath = rawHarFile
+    ? path.isAbsolute(rawHarFile)
+      ? rawHarFile
+      : overrides.harFile
+        ? path.resolve(rawHarFile)
+        : path.resolve(configDir, rawHarFile)
+    : undefined;
 
   return {
     ...data,
@@ -141,9 +151,7 @@ export async function loadDomainContract(
       delayMs: overrides.delayMs ?? data.http.delayMs,
     },
     configPath: absoluteConfigPath,
-    resolvedOpenApiPath: resolveOpenApiLocation(
-      data.target.openapi,
-      path.dirname(absoluteConfigPath),
-    ),
+    resolvedOpenApiPath: resolveOpenApiLocation(data.target.openapi, configDir),
+    resolvedHarPath,
   };
 }

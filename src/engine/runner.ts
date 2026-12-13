@@ -1,7 +1,8 @@
 import { READ_ONLY_METHODS, type SurfaceOperation, type TargetSurface } from '../surface/types.js';
-import type { AuthzConfig, BrowserConfig, InputConfig, ZapConfig } from '../config/schema.js';
+import type { AuthzConfig, BrowserConfig, HarConfig, InputConfig, ZapConfig } from '../config/schema.js';
 import type { ZapExecutor } from '../checks/external/zap-types.js';
 import type { BrowserDriver } from '../checks/browser/types.js';
+import type { HarTrafficSummary } from '../har/types.js';
 import { validateAuthzRulesAgainstSurface } from '../checks/authz/match.js';
 import { ProbeClient } from '../http/probe-client.js';
 import {
@@ -28,6 +29,8 @@ export interface EngineRunOptions {
   zapExecutor?: ZapExecutor;
   browser?: BrowserConfig;
   browserDriver?: BrowserDriver;
+  har?: HarConfig;
+  harTraffic?: HarTrafficSummary;
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;
   timeoutMs?: number;
@@ -81,18 +84,23 @@ export async function executeEngineRun(
 
   if (requestedLayers && requestedLayers.length > 0) {
     const requestedSet = new Set(requestedLayers);
-    selectedChecks = allChecks.filter((c) => requestedSet.has(c.layer));
+    const matchingChecks = allChecks.filter((c) => requestedSet.has(c.layer));
 
     if (stage === 'prod') {
-      const forbidden = selectedChecks.filter((c) => !c.prodSafe);
-      if (forbidden.length > 0) {
-        const names = forbidden.map((c) => `${c.id} (${c.layer})`).join(', ');
-        throw new SectestError(
-          `Stage guardrail refused non-prod-safe check(s) in prod stage: ${names}. Use --stage test for test-only layers.`,
-          'STAGE_CHECK_NOT_ALLOWED',
-          2,
-        );
+      for (const layer of requestedSet) {
+        const layerChecks = matchingChecks.filter((c) => c.layer === layer);
+        if (layerChecks.length > 0 && layerChecks.every((c) => !c.prodSafe)) {
+          const names = layerChecks.map((c) => `${c.id} (${c.layer})`).join(', ');
+          throw new SectestError(
+            `Stage guardrail refused non-prod-safe check(s) in prod stage: ${names}. Use --stage test for test-only layers.`,
+            'STAGE_CHECK_NOT_ALLOWED',
+            2,
+          );
+        }
       }
+      selectedChecks = matchingChecks.filter((c) => c.prodSafe);
+    } else {
+      selectedChecks = matchingChecks;
     }
   } else {
     selectedChecks =
@@ -177,6 +185,9 @@ export async function executeEngineRun(
       zapExecutor: options.zapExecutor,
       browser: options.browser,
       browserDriver: options.browserDriver,
+      har: options.har,
+      harTraffic: options.harTraffic,
+      passiveInspectors: registry.getPassiveInspectors(),
       explicitLayers: options.requestedLayers,
       credentialResolver: options.credentialResolver,
       pathParams: options.pathParams,

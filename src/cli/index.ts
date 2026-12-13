@@ -105,6 +105,7 @@ export async function runCli(
     .option('--format <format>', 'Output format: cli, json, junit, sarif', 'cli')
     .option('-o, --output <path>', 'Write report to a file instead of stdout')
     .option('--base-url <url>', 'Override target.baseUrl from contract')
+    .option('--har <file>', 'Path to Playwright/browser HAR 1.2 traffic capture')
     .option('--concurrency <n>', 'Max concurrent HTTP probes')
     .option('--timeout-ms <ms>', 'Per-request timeout in milliseconds')
     .option('--delay-ms <ms>', 'Optional delay between probes in milliseconds')
@@ -116,6 +117,7 @@ export async function runCli(
       format: string;
       output?: string;
       baseUrl?: string;
+      har?: string;
       concurrency?: string;
       timeoutMs?: string;
       delayMs?: string;
@@ -129,6 +131,7 @@ export async function runCli(
           stage: opts.stage ? parseStage(opts.stage) : undefined,
           failOn: opts.failOn ? parseSeverity(opts.failOn) : undefined,
           baseUrl: opts.baseUrl,
+          harFile: opts.har,
           concurrency: opts.concurrency
             ? parsePositiveInt(opts.concurrency, '--concurrency')
             : undefined,

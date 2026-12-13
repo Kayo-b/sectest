@@ -256,6 +256,19 @@ export const BrowserConfigSchema = z
   })
   .strict();
 
+export const HarConfigSchema = z
+  .object({
+    file: z.string().trim().min(1).optional(),
+    includeHosts: z.array(z.string().trim().min(1)).default([]),
+    excludePathPatterns: z.array(z.string().trim().min(1)).default([]),
+    detectShadowEndpoints: z.boolean().default(true),
+    replayUnauthenticated: z.boolean().default(true),
+    replayAsPersonas: z.array(z.string().trim().min(1)).default([]),
+    replayMutating: z.boolean().default(false),
+    maxReplayRequests: z.number().int().min(1).max(200).default(30),
+  })
+  .strict();
+
 export const ContractSchema = z
   .object({
     target: z.object({
@@ -291,6 +304,7 @@ export const ContractSchema = z
     input: InputConfigSchema.optional(),
     zap: ZapConfigSchema.optional(),
     browser: BrowserConfigSchema.optional(),
+    har: HarConfigSchema.optional(),
   })
   .superRefine((contract, ctx) => {
     const personas = contract.personas;
@@ -310,6 +324,16 @@ export const ContractSchema = z
         message: `Unknown zap.persona "${contract.zap.persona}" (not declared in personas)`,
       });
     }
+
+    contract.har?.replayAsPersonas.forEach((personaName, idx) => {
+      if (!(personaName in personas)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['har', 'replayAsPersonas', idx],
+          message: `Unknown har.replayAsPersonas persona "${personaName}" (not declared in personas)`,
+        });
+      }
+    });
 
     const authz = contract.authz;
     if (!authz) return;
@@ -360,10 +384,12 @@ export type ZapMode = z.infer<typeof ZapModeSchema>;
 export type ZapRunner = z.infer<typeof ZapRunnerSchema>;
 export type ZapConfig = z.infer<typeof ZapConfigSchema>;
 export type BrowserConfig = z.infer<typeof BrowserConfigSchema>;
+export type HarConfig = z.infer<typeof HarConfigSchema>;
 export type RawDomainContract = z.infer<typeof ContractSchema>;
 
 export interface ResolvedDomainContract extends Omit<RawDomainContract, 'stage'> {
   stage: Stage;
   configPath: string;
   resolvedOpenApiPath: string;
+  resolvedHarPath?: string;
 }

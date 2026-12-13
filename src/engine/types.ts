@@ -1,7 +1,14 @@
 import type { HttpMethod, SurfaceOperation, TargetSurface } from '../surface/types.js';
-import type { AuthzConfig, BrowserConfig, InputConfig, ZapConfig } from '../config/schema.js';
+import type {
+  AuthzConfig,
+  BrowserConfig,
+  HarConfig,
+  InputConfig,
+  ZapConfig,
+} from '../config/schema.js';
 import type { ZapExecutor } from '../checks/external/zap-types.js';
 import type { BrowserDriver } from '../checks/browser/types.js';
+import type { HarTrafficSummary } from '../har/types.js';
 
 export type Stage = 'prod' | 'test';
 
@@ -13,7 +20,9 @@ export type Layer =
   | 'authz'
   | 'input'
   | 'browser'
-  | 'external';
+  | 'external'
+  | 'har'
+  | 'exploratory';
 
 export type FindingStatus = 'active' | 'suppressed';
 
@@ -114,6 +123,9 @@ export interface CheckExecutionContext {
   zapExecutor?: ZapExecutor;
   browser?: BrowserConfig;
   browserDriver?: BrowserDriver;
+  har?: HarConfig;
+  harTraffic?: HarTrafficSummary;
+  passiveInspectors?: PassiveInspector[];
   explicitLayers?: Layer[];
   credentialResolver?: CredentialResolverInterface;
   pathParams?: Record<string, string>;

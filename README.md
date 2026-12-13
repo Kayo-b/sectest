@@ -39,6 +39,10 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
   - `browser.cookie-missing-httponly` (`high`, excluding CSRF cookies) / `browser.cookie-missing-secure` (`high`) / `browser.cookie-weak-samesite` (`medium`)
   - `browser.token-in-web-storage` (`high`) — detects JWTs, Bearer tokens, and auth keys in `localStorage`/`sessionStorage` with automatic `[REDACTED]` masking
   - Usable both via CLI (`--layers browser`, dynamically loading optional `playwright`) and inline inside existing Playwright E2E suites via `inspectPlaywrightPage(page, { responseHeaders })`.
+- **Playwright / browser HAR traffic capture (`har`, offline audit `prod-safe`, live replay `test` only):**
+  - `har.passive` (`prod-safe`) — runs all passive hygiene inspectors offline against recorded HAR responses with zero live traffic
+  - `har.shadow-endpoint` (`medium`, `prod-safe`) — flags undocumented endpoints observed in QA traffic that are missing from OpenAPI
+  - `har.replay-unauthenticated-access` (`critical`, `test` only) & `har.replay-cross-persona-access` (`critical`, `test` only) — replays real QA-captured authenticated `2xx` requests stripped of auth and swapped with `har.replayAsPersonas` to catch BOLA/IDOR on real resource IDs
 - **Passive response hygiene (`hygiene`, zero extra requests):**
   - `hygiene.stack-trace-leak` (`medium`) — detects Node, Java, Python, Go, and SQL error traces
   - `hygiene.cors-wildcard-credentials` (`high`) — detects `*` / reflected untrusted `Origin` paired with `Access-Control-Allow-Credentials: true`
@@ -227,6 +231,7 @@ sectest run -c <file>
   --format <format>            Output format: cli, json, junit, sarif (default: cli)
   -o, --output <path>          Write report to file instead of stdout
   --base-url <url>             Override target.baseUrl
+  --har <file>                 Path to Playwright/browser HAR 1.2 traffic capture
   --concurrency <n>            Max concurrent HTTP probes
   --timeout-ms <ms>            Per-request timeout in ms
   --delay-ms <ms>              Optional pacing delay between probes in ms
