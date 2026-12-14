@@ -26,6 +26,7 @@ export const harPassiveAuditCheck: ActiveCheck = {
         pathTemplate: entry.matchedPath,
         resolvedPath: entry.pathname,
         effectiveSecurity: [],
+        effectiveAuth: { source: 'spec', schemes: [] },
         isDeclaredPublic: false,
         parameters: [],
         tags: ['har'],

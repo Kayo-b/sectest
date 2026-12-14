@@ -39,6 +39,7 @@ const sampleSurface: TargetSurface = {
       resolvedPath: '/v1/users',
       operationId: 'listUsers',
       effectiveSecurity: [],
+      effectiveAuth: { source: 'spec', schemes: [] },
       isDeclaredPublic: false,
       parameters: [],
       tags: [],

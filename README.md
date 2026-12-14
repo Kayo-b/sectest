@@ -15,7 +15,8 @@ Bring repeatable, low-noise application security checks into everyday QA and CI 
   - `auth.missing-credential` (`critical`) / `auth.error-on-unauthenticated` (`high`) / `auth.unexpected-unauthenticated-status` (`medium`)
   - `auth.empty-credential-accepted` (`critical`) — detects endpoints accepting empty or whitespace-only API keys or bearer/basic headers
   - `auth.invalid-credential-accepted` (`critical`) — detects fail-open authorizers accepting dummy invalid credentials
-  - `auth.undeclared-public-route` (`high`) — flags OpenAPI operations with no effective security scheme not explicitly listed in `publicRoutes`
+  - `auth.undeclared-public-route` (`high`): flags operations with no effective authentication scheme not listed in `publicRoutes`
+  - Contract-declared authentication (`declaredAuth`): declares gateway-enforced `api-key`, `bearer`, or `basic` auth for operations whose OpenAPI spec omits security. Findings for these operations carry `authSource: contract`.
 - **Layer 2 authorization matrix (`authz`, `test` stage only):**
   - Pluggable runtime credential resolution (`bearer-env`, `api-key-env`, `basic-env`, `oauth2-client-credentials`, `http-login`, and custom `CredentialProvider` plugins) — no hardcoded secrets allowed in `sectest.yaml`, lazy per-run token caching, strict TLS.
   - `authz.cross-tenant-access` (`critical`) — detects horizontal BOLA/IDOR cross-tenant access
@@ -82,6 +83,13 @@ publicRoutes:
   - method: GET
     path: /health
     reason: "Load balancer liveness probe"
+
+# Optional contract-declared auth for gateway-protected routes omitted from OpenAPI security
+declaredAuth:
+  - pathPrefix: /v1/gateway
+    scheme: api-key # api-key (requires header) | bearer | basic
+    header: x-api-key
+    reason: "API gateway enforces x-api-key on gateway routes"
 
 pathParams:
   accountId: "00000000-0000-4000-8000-000000000001"

@@ -238,6 +238,146 @@ paths:
       schema: { type: 'string', maxLength: 50 },
     });
   });
+
+  it('applies declaredAuth to unsecured ops, enforces segment boundaries, lets spec win with redundant warning, and rejects zero-match or publicRoutes overlap', async () => {
+    const specYaml = `
+openapi: 3.0.3
+info:
+  title: Gateway API
+  version: 1.0.0
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        '200':
+          description: ok
+  /business-profiles:
+    get:
+      operationId: listProfiles
+      responses:
+        '200':
+          description: ok
+  /v1/admin/users:
+    get:
+      operationId: listAdminUsers
+      responses:
+        '200':
+          description: ok
+  /v1/admin-public:
+    get:
+      operationId: getAdminPublic
+      responses:
+        '200':
+          description: ok
+  /v1/secured:
+    get:
+      operationId: getSecured
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: ok
+`;
+
+    const validPath = await writeTempProject(
+      'openapi.yaml',
+      specYaml,
+      `
+publicRoutes:
+  - method: GET
+    path: /health
+    reason: Health probe
+declaredAuth:
+  - operationId: listProfiles
+    scheme: api-key
+    header: x-api-key
+    reason: Gateway requires x-api-key
+  - pathPrefix: /v1/admin
+    scheme: basic
+    reason: Reverse proxy enforces basic auth
+  - method: GET
+    path: /v1/secured
+    scheme: api-key
+    header: x-api-key
+    reason: Redundant with spec bearerAuth
+`,
+    );
+
+    const validContract = await loadDomainContract(validPath);
+    const surface = await discoverTargetSurface(validContract);
+
+    const profiles = surface.operations.find((o) => o.operationId === 'listProfiles')!;
+    expect(profiles.effectiveAuth.source).toBe('contract');
+    expect(profiles.effectiveAuth.schemes).toEqual([
+      expect.objectContaining({ kind: 'apiKey', in: 'header', paramName: 'x-api-key' }),
+    ]);
+
+    const adminUsers = surface.operations.find((o) => o.operationId === 'listAdminUsers')!;
+    expect(adminUsers.effectiveAuth.source).toBe('contract');
+    expect(adminUsers.effectiveAuth.schemes[0]?.kind).toBe('http-basic');
+
+    // Segment boundary: /v1/admin must not match /v1/admin-public
+    const adminPublic = surface.operations.find((o) => o.operationId === 'getAdminPublic')!;
+    expect(adminPublic.effectiveAuth.source).toBe('spec');
+    expect(adminPublic.effectiveAuth.schemes).toEqual([]);
+
+    // Spec wins when OpenAPI declares security; redundant warning recorded
+    const secured = surface.operations.find((o) => o.operationId === 'getSecured')!;
+    expect(secured.effectiveAuth.source).toBe('spec');
+    expect(secured.effectiveAuth.schemes[0]?.kind).toBe('http-bearer');
+    expect(surface.warnings).toHaveLength(1);
+    expect(surface.warnings?.[0]).toMatchObject({
+      code: 'DECLARED_AUTH_REDUNDANT',
+      message: expect.stringContaining('redundant'),
+    });
+
+    // Zero-match entry rejected with exit code 2
+    const zeroMatchPath = await writeTempProject(
+      'openapi.yaml',
+      specYaml,
+      `
+declaredAuth:
+  - method: GET
+    path: /gone
+    scheme: bearer
+    reason: Stale route
+`,
+    );
+    const zeroMatchContract = await loadDomainContract(zeroMatchPath);
+    await expect(discoverTargetSurface(zeroMatchContract)).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+      message: expect.stringContaining('GET /gone'),
+    });
+
+    // operationId overlapping publicRoutes rejected with exit code 2
+    const opOverlapPath = await writeTempProject(
+      'openapi.yaml',
+      specYaml,
+      `
+publicRoutes:
+  - method: GET
+    path: /health
+    reason: Health probe
+declaredAuth:
+  - operationId: getHealth
+    scheme: bearer
+    reason: Conflicts via operationId
+`,
+    );
+    const opOverlapContract = await loadDomainContract(opOverlapPath);
+    await expect(discoverTargetSurface(opOverlapContract)).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+      message: expect.stringMatching(/operationId=getHealth[\s\S]*GET \/health/),
+    });
+  });
 });
 
 describe('materializePath', () => {

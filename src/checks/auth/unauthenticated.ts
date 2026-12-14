@@ -5,13 +5,13 @@ export const undeclaredPublicRouteCheck: ActiveCheck = {
   id: 'auth.undeclared-public-route',
   layer: 'auth',
   prodSafe: true,
-  description: 'Flags OpenAPI operations with no effective security scheme that are not explicitly listed in publicRoutes.',
+  description: 'Flags operations with no effective authentication scheme that are not explicitly listed in publicRoutes.',
 
   async run(ctx: CheckExecutionContext): Promise<RawFinding[]> {
     const findings: RawFinding[] = [];
 
     for (const op of ctx.surface.operations) {
-      if (op.effectiveSecurity.length === 0 && !op.isDeclaredPublic) {
+      if (op.effectiveAuth.schemes.length === 0 && !op.isDeclaredPublic) {
         findings.push({
           ruleId: 'auth.undeclared-public-route',
           layer: 'auth',
@@ -21,12 +21,12 @@ export const undeclaredPublicRouteCheck: ActiveCheck = {
             path: op.pathTemplate,
             operationId: op.operationId,
           },
-          message: `Operation ${op.method} ${op.pathTemplate} has no OpenAPI security requirement and is not listed in publicRoutes`,
+          message: `Operation ${op.method} ${op.pathTemplate} has no effective authentication scheme and is not listed in publicRoutes`,
           remediation:
-            'Attach an authentication security scheme in OpenAPI, or explicitly allowlist the route in sectest.yaml publicRoutes with a documented reason.',
+            'Attach an authentication security scheme in OpenAPI, declare it in sectest.yaml declaredAuth, or allowlist the route in publicRoutes with a documented reason.',
           evidence: {
             details: {
-              openApiSecurityCount: 0,
+              effectiveAuthSchemeCount: 0,
               declaredPublic: false,
             },
           },
@@ -83,6 +83,7 @@ export const missingCredentialCheck: ActiveCheck = {
               path: op.pathTemplate,
               operationId: op.operationId,
             },
+            authSource: op.effectiveAuth.source,
             message: `Protected operation ${op.method} ${op.pathTemplate} succeeded (${status}) without credentials`,
             remediation:
               'Verify API gateway authorizer wiring and application authentication middleware reject unauthenticated requests with 401 or 403.',
@@ -109,6 +110,7 @@ export const missingCredentialCheck: ActiveCheck = {
               path: op.pathTemplate,
               operationId: op.operationId,
             },
+            authSource: op.effectiveAuth.source,
             message: `Protected operation ${op.method} ${op.pathTemplate} returned server error (${status}) on unauthenticated request`,
             remediation:
               'Handle missing authentication credentials cleanly in auth middleware and return 401 or 403 before invoking business logic.',
@@ -134,6 +136,7 @@ export const missingCredentialCheck: ActiveCheck = {
             path: op.pathTemplate,
             operationId: op.operationId,
           },
+          authSource: op.effectiveAuth.source,
           message: `Protected operation ${op.method} ${op.pathTemplate} returned unexpected status ${status} (expected 401 or 403) without credentials`,
           remediation:
             'Ensure authentication middleware runs before route resolution or redirects and returns 401 or 403 for unauthenticated API calls.',

@@ -257,4 +257,59 @@ describe('CI reporters', () => {
       sarif.runs[0]?.results[0]?.properties.evidence.request?.headers.Authorization,
     ).toBe(REDACTED);
   });
+
+  it('includes authSource in JSON, JUnit, and SARIF while preserving stable spec-sourced fingerprints', () => {
+    const specRaw: RawFinding = {
+      ...sampleRawFindings[0]!,
+      authSource: 'spec',
+    };
+    const contractRaw: RawFinding = {
+      ...sampleRawFindings[0]!,
+      operation: {
+        method: 'GET',
+        path: '/business-profiles',
+        operationId: 'listProfiles',
+      },
+      authSource: 'contract',
+    };
+
+    const baselineFingerprint = computeFingerprint(
+      'auth.missing-credential',
+      'GET',
+      '/accounts/{accountId}/users',
+    );
+    const { findings: enriched } = applyBaselines([specRaw, contractRaw], [], now);
+    expect(enriched[0]?.fingerprint).toBe(baselineFingerprint);
+    expect(enriched[0]?.authSource).toBe('spec');
+    expect(enriched[1]?.authSource).toBe('contract');
+
+    const enrichedReport: RunReport = {
+      ...report,
+      findings: enriched,
+      operations: [
+        ...report.operations,
+        {
+          method: 'GET',
+          path: '/business-profiles',
+          operationId: 'listProfiles',
+          skipped: false,
+          findingCount: 1,
+        },
+      ],
+    };
+
+    const jsonParsed = JSON.parse(jsonReporter.render(enrichedReport)) as RunReport;
+    expect(jsonParsed.findings[1]?.authSource).toBe('contract');
+
+    const junitXml = junitReporter.render(enrichedReport);
+    expect(junitXml).toContain('authSource: contract');
+
+    const sarifParsed = JSON.parse(sarifReporter.render(enrichedReport)) as {
+      runs: Array<{
+        results: Array<{ properties: { authSource?: string } }>;
+      }>;
+    };
+    expect(sarifParsed.runs[0]?.results[0]?.properties.authSource).toBe('spec');
+    expect(sarifParsed.runs[0]?.results[1]?.properties.authSource).toBe('contract');
+  });
 });

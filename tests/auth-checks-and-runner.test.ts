@@ -135,6 +135,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/health',
           operationId: 'getHealth',
           effectiveSecurity: [],
+          effectiveAuth: { source: 'spec', schemes: [] },
           isDeclaredPublic: true,
           publicReason: 'Liveness probe',
           parameters: [],
@@ -146,6 +147,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/gateway-broken',
           operationId: 'listAccounts',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -156,6 +158,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/empty-key-bug',
           operationId: 'internalHealth',
           effectiveSecurity: [[apiKey]],
+          effectiveAuth: { source: 'spec', schemes: [apiKey] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -166,6 +169,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/fail-open-jwt',
           operationId: 'adminPanel',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -176,6 +180,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/auth-crash',
           operationId: 'authCrash',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -186,6 +191,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/auth-redirect',
           operationId: 'authRedirect',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -196,6 +202,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/hardened',
           operationId: 'hardenedRoute',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -206,6 +213,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/hardened',
           operationId: 'undeclaredRoute',
           effectiveSecurity: [],
+          effectiveAuth: { source: 'spec', schemes: [] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -216,6 +224,7 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
           resolvedPath: '/items/0',
           operationId: 'deleteItem',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           tags: [],
@@ -314,5 +323,187 @@ describe('Layer 1 auth boundary checks and engine runner', () => {
     });
 
     expect(requestLog).toEqual([]);
+  });
+
+  it('probes contract-declared api-key, bearer, and basic operations via effectiveAuth and tags findings with authSource contract', async () => {
+    const observedHeaders: Array<{ path: string; headerName: string; value: string | undefined }> = [];
+    const customServer = http.createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname === '/declared-apikey') {
+        const key = req.headers['x-gateway-key'];
+        observedHeaders.push({
+          path: url.pathname,
+          headerName: 'x-gateway-key',
+          value: typeof key === 'string' ? key : undefined,
+        });
+        // Reject missing, accept empty key, reject invalid
+        if (key === undefined) {
+          res.writeHead(401);
+          res.end();
+          return;
+        }
+        if (String(key).trim() === '') {
+          res.writeHead(200);
+          res.end('{"leaked":"empty-key"}');
+          return;
+        }
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      if (url.pathname === '/declared-bearer') {
+        const auth = req.headers.authorization;
+        observedHeaders.push({
+          path: url.pathname,
+          headerName: 'authorization',
+          value: typeof auth === 'string' ? auth : undefined,
+        });
+        res.writeHead(200);
+        res.end('{"leaked":"open"}');
+        return;
+      }
+      if (url.pathname === '/declared-basic') {
+        const auth = req.headers.authorization;
+        observedHeaders.push({
+          path: url.pathname,
+          headerName: 'authorization',
+          value: typeof auth === 'string' ? auth : undefined,
+        });
+        if (!auth || auth.trim() === '' || auth.trim() === 'Basic') {
+          res.writeHead(401);
+          res.end();
+          return;
+        }
+        res.writeHead(200);
+        res.end('{"leaked":"invalid-basic"}');
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    await new Promise<void>((resolve) => customServer.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = customServer.address() as AddressInfo;
+    const customBaseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      const surface: TargetSurface = {
+        targetName: 'declared-auth-unit',
+        baseUrl: customBaseUrl,
+        openApiPath: 'inline.yaml',
+        openApiVersion: '3.0.3',
+        securitySchemes: {},
+        operations: [
+          {
+            method: 'GET',
+            pathTemplate: '/declared-apikey',
+            resolvedPath: '/declared-apikey',
+            operationId: 'getDeclaredApiKey',
+            effectiveSecurity: [],
+            effectiveAuth: {
+              source: 'contract',
+              schemes: [
+                {
+                  name: 'declared:api-key:x-gateway-key',
+                  kind: 'apiKey',
+                  in: 'header',
+                  paramName: 'x-gateway-key',
+                },
+              ],
+            },
+            isDeclaredPublic: false,
+            parameters: [],
+            tags: [],
+          },
+          {
+            method: 'GET',
+            pathTemplate: '/declared-bearer',
+            resolvedPath: '/declared-bearer',
+            operationId: 'getDeclaredBearer',
+            effectiveSecurity: [],
+            effectiveAuth: {
+              source: 'contract',
+              schemes: [
+                {
+                  name: 'declared:bearer',
+                  kind: 'http-bearer',
+                  scheme: 'bearer',
+                  in: 'header',
+                  paramName: 'Authorization',
+                },
+              ],
+            },
+            isDeclaredPublic: false,
+            parameters: [],
+            tags: [],
+          },
+          {
+            method: 'GET',
+            pathTemplate: '/declared-basic',
+            resolvedPath: '/declared-basic',
+            operationId: 'getDeclaredBasic',
+            effectiveSecurity: [],
+            effectiveAuth: {
+              source: 'contract',
+              schemes: [
+                {
+                  name: 'declared:basic',
+                  kind: 'http-basic',
+                  scheme: 'basic',
+                  in: 'header',
+                  paramName: 'Authorization',
+                },
+              ],
+            },
+            isDeclaredPublic: false,
+            parameters: [],
+            tags: [],
+          },
+        ],
+      };
+
+      const result = await executeEngineRun({
+        surface,
+        stage: 'test',
+        registry: makeRegistry(),
+      });
+
+      // No undeclared-public-route finding for any contract-declared operation
+      expect(
+        result.rawFindings.filter((f) => f.ruleId === 'auth.undeclared-public-route'),
+      ).toEqual([]);
+
+      // API-key empty credential finding carries authSource: contract
+      const apiKeyFinding = result.rawFindings.find(
+        (f) => f.ruleId === 'auth.empty-credential-accepted' && f.operation.path === '/declared-apikey',
+      );
+      expect(apiKeyFinding?.authSource).toBe('contract');
+      expect(observedHeaders.some((h) => h.path === '/declared-apikey' && h.value === '')).toBe(true);
+
+      // Bearer unauthenticated finding carries authSource: contract
+      const bearerFinding = result.rawFindings.find(
+        (f) => f.ruleId === 'auth.missing-credential' && f.operation.path === '/declared-bearer',
+      );
+      expect(bearerFinding?.authSource).toBe('contract');
+      expect(
+        observedHeaders.some(
+          (h) => h.path === '/declared-bearer' && h.value?.startsWith('Bearer '),
+        ),
+      ).toBe(true);
+
+      // Basic invalid credential finding carries authSource: contract
+      const basicFinding = result.rawFindings.find(
+        (f) =>
+          f.ruleId === 'auth.invalid-credential-accepted' && f.operation.path === '/declared-basic',
+      );
+      expect(basicFinding?.authSource).toBe('contract');
+      expect(
+        observedHeaders.some(
+          (h) => h.path === '/declared-basic' && h.value?.startsWith('Basic '),
+        ),
+      ).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => customServer.close(() => resolve()));
+    }
   });
 });

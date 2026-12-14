@@ -117,6 +117,7 @@ describe('Layer 3 input boundary check and runner integration', () => {
           resolvedPath: '/v1/search',
           operationId: 'searchItems',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [
             { name: 'q', in: 'query', required: false, schema: { type: 'string', maxLength: 50 } },
@@ -129,6 +130,7 @@ describe('Layer 3 input boundary check and runner integration', () => {
           resolvedPath: '/v1/notes',
           operationId: 'createNote',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [],
           requestBody: {
@@ -148,6 +150,7 @@ describe('Layer 3 input boundary check and runner integration', () => {
           resolvedPath: '/v1/admin-only',
           operationId: 'adminSearch',
           effectiveSecurity: [[bearer]],
+          effectiveAuth: { source: 'spec', schemes: [bearer] },
           isDeclaredPublic: false,
           parameters: [{ name: 'q', in: 'query', required: false, schema: { type: 'string' } }],
           tags: [],

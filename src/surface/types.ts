@@ -45,6 +45,19 @@ export interface ResolvedSecurityScheme {
  */
 export type SecurityRequirementSet = ResolvedSecurityScheme[];
 
+export type AuthSource = 'spec' | 'contract';
+
+export interface EffectiveAuth {
+  source: AuthSource;
+  schemes: ResolvedSecurityScheme[];
+}
+
+export interface SurfaceWarning {
+  code: 'DECLARED_AUTH_REDUNDANT';
+  selector: string;
+  message: string;
+}
+
 export interface ParameterSchemaHint {
   type?: string;
   format?: string;
@@ -80,6 +93,7 @@ export interface SurfaceOperation {
   resolvedPath: string;
   operationId?: string;
   effectiveSecurity: SecurityRequirementSet[];
+  effectiveAuth: EffectiveAuth;
   isDeclaredPublic: boolean;
   publicReason?: string;
   parameters: OperationParameter[];
@@ -94,4 +108,5 @@ export interface TargetSurface {
   openApiVersion: string;
   securitySchemes: Record<string, ResolvedSecurityScheme>;
   operations: SurfaceOperation[];
+  warnings?: SurfaceWarning[];
 }

@@ -1,4 +1,4 @@
-import type { HttpMethod, SurfaceOperation, TargetSurface } from '../surface/types.js';
+import type { AuthSource, HttpMethod, SurfaceOperation, TargetSurface } from '../surface/types.js';
 import type {
   AuthzConfig,
   BrowserConfig,
@@ -64,6 +64,7 @@ export interface RawFinding {
   subjectKey?: string;
   persona?: string;
   targetTenant?: string;
+  authSource?: AuthSource;
   message: string;
   remediation: string;
   evidence: FindingEvidence;

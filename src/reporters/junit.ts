@@ -60,7 +60,8 @@ export const junitReporter: Reporter = {
         `    <testcase classname="${escapeXml(classname)}" name="${escapeXml(name)}">`,
       );
       for (const f of opFindings) {
-        const body = `${f.message}\nRemediation: ${f.remediation}\nFingerprint: ${f.fingerprint}`;
+        const authSourceLine = f.authSource ? `\nauthSource: ${f.authSource}` : '';
+        const body = `${f.message}\nRemediation: ${f.remediation}${authSourceLine}\nFingerprint: ${f.fingerprint}`;
         lines.push(
           `      <failure message="${escapeXml(f.message)}" type="${escapeXml(f.ruleId)}">${escapeXml(body)}</failure>`,
         );

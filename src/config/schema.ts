@@ -44,6 +44,95 @@ export const PublicRouteSchema = z.object({
   reason: z.string().trim().min(1, 'Public route allowlist requires a non-empty reason'),
 });
 
+export const DeclaredAuthSchemeSchema = z.enum(['api-key', 'bearer', 'basic']);
+
+function normalizeContractPath(p: string): string {
+  if (p === '/') return '/';
+  return p.replace(/\/+$/, '');
+}
+
+export function pathMatchesSegmentPrefix(pathValue: string, prefix: string): boolean {
+  const normalizedPath = normalizeContractPath(pathValue);
+  const normalizedPrefix = normalizeContractPath(prefix);
+  if (normalizedPrefix === '/') {
+    return normalizedPath.startsWith('/');
+  }
+  return (
+    normalizedPath === normalizedPrefix ||
+    normalizedPath.startsWith(`${normalizedPrefix}/`)
+  );
+}
+
+export function formatDeclaredAuthSelector(entry: {
+  operationId?: string;
+  method?: string;
+  path?: string;
+  pathPrefix?: string;
+}): string {
+  if (entry.operationId) return `operationId=${entry.operationId}`;
+  if (entry.method && entry.path) return `${entry.method} ${entry.path}`;
+  if (entry.pathPrefix) return `pathPrefix=${entry.pathPrefix}`;
+  return '<unknown selector>';
+}
+
+export const DeclaredAuthEntrySchema = z
+  .object({
+    operationId: z.string().trim().min(1).optional(),
+    method: HttpMethodSchema.optional(),
+    path: z.string().trim().min(1).startsWith('/', 'Path must start with "/"').optional(),
+    pathPrefix: z
+      .string()
+      .trim()
+      .min(1)
+      .startsWith('/', 'pathPrefix must start with "/"')
+      .optional(),
+    scheme: DeclaredAuthSchemeSchema,
+    header: z.string().trim().min(1).optional(),
+    reason: z.string().trim().min(1, 'Declared auth entry requires a non-empty reason'),
+  })
+  .strict()
+  .superRefine((entry, ctx) => {
+    const hasOpId = Boolean(entry.operationId);
+    const hasMethod = Boolean(entry.method);
+    const hasPath = Boolean(entry.path);
+    const hasMethodAndPath = hasMethod && hasPath;
+    const hasPrefix = Boolean(entry.pathPrefix);
+
+    if (hasMethod !== hasPath) {
+      ctx.addIssue({
+        code: 'custom',
+        path: hasMethod ? ['path'] : ['method'],
+        message: 'Declared auth entry must provide both method and path together',
+      });
+    }
+
+    const selectorCount = [hasOpId, hasMethodAndPath, hasPrefix].filter(Boolean).length;
+    if (selectorCount !== 1 && hasMethod === hasPath) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [],
+        message:
+          'Declared auth entry must specify exactly one selector: operationId, method and path, or pathPrefix',
+      });
+    }
+
+    if (entry.scheme === 'api-key' && !entry.header) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['header'],
+        message: 'Declared auth entry with scheme "api-key" requires a non-empty header name',
+      });
+    }
+
+    if (entry.scheme !== 'api-key' && entry.header !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['header'],
+        message: `Declared auth header is only valid for scheme "api-key" (got "${entry.scheme}")`,
+      });
+    }
+  });
+
 export const BaselineEntrySchema = z
   .object({
     ruleId: z.string().trim().min(1),
@@ -314,6 +403,7 @@ export const ContractSchema = z
     }),
     stage: StageSchema.optional(),
     publicRoutes: z.array(PublicRouteSchema).default([]),
+    declaredAuth: z.array(DeclaredAuthEntrySchema).default([]),
     pathParams: z.record(z.string(), z.string()).default({}),
     baseline: z.array(BaselineEntrySchema).default([]),
     policy: z
@@ -338,6 +428,26 @@ export const ContractSchema = z
   })
   .superRefine((contract, ctx) => {
     const personas = contract.personas;
+
+    contract.declaredAuth.forEach((entry, idx) => {
+      for (const pub of contract.publicRoutes) {
+        const directMatch =
+          entry.method &&
+          entry.path &&
+          entry.method === pub.method &&
+          normalizeContractPath(entry.path) === normalizeContractPath(pub.path);
+        const prefixMatch =
+          entry.pathPrefix !== undefined &&
+          pathMatchesSegmentPrefix(pub.path, entry.pathPrefix);
+        if (directMatch || prefixMatch) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['declaredAuth', idx],
+            message: `declaredAuth entry (${formatDeclaredAuthSelector(entry)}) conflicts with publicRoutes entry (${pub.method} ${pub.path})`,
+          });
+        }
+      }
+    });
 
     if (contract.input?.persona && !(contract.input.persona in personas)) {
       ctx.addIssue({
@@ -401,6 +511,8 @@ export const ContractSchema = z
   });
 
 export type PublicRouteConfig = z.infer<typeof PublicRouteSchema>;
+export type DeclaredAuthScheme = z.infer<typeof DeclaredAuthSchemeSchema>;
+export type DeclaredAuthEntryConfig = z.infer<typeof DeclaredAuthEntrySchema>;
 export type BaselineEntryConfig = z.infer<typeof BaselineEntrySchema>;
 export type PersonaConfig = z.infer<typeof PersonaSchema>;
 export type TenantFixtureConfig = z.infer<typeof TenantFixtureSchema>;

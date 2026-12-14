@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info:
+  title: Gateway Example API
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      operationId: getGatewayHealth
+      responses:
+        '200':
+          description: ok
+  /gateway/profiles:
+    get:
+      operationId: listGatewayProfiles
+      responses:
+        '200':
+          description: ok
+    post:
+      operationId: createGatewayProfile
+      responses:
+        '201':
+          description: created
+  /gateway/empty-key:
+    get:
+      operationId: getGatewayEmptyKey
+      responses:
+        '200':
+          description: ok
+  /gateway/invalid-key:
+    get:
+      operationId: getGatewayInvalidKey
+      responses:
+        '200':
+          description: ok

@@ -230,6 +230,7 @@ function makeSyntheticOperation(method: HttpMethod, pathTemplate: string): Surfa
     resolvedPath: pathTemplate,
     parameters: [],
     effectiveSecurity: [],
+    effectiveAuth: { source: 'spec', schemes: [] },
     isDeclaredPublic: false,
     tags: ['exploratory'],
   };
@@ -318,7 +319,7 @@ export function createExploratoryToolGateway(
         path: op.pathTemplate,
         operationId: op.operationId,
         isDeclaredPublic: op.isDeclaredPublic,
-        requiresAuth: op.effectiveSecurity.length > 0,
+        requiresAuth: op.effectiveAuth.schemes.length > 0,
         parameters: op.parameters.map((p) => ({
           name: p.name,
           in: p.in,

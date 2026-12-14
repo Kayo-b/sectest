@@ -34,6 +34,7 @@ const surface: TargetSurface = {
       resolvedPath: '/v1/accounts/00000000-0000-4000-8000-000000000001/users',
       operationId: 'listAccountUsers',
       effectiveSecurity: [],
+      effectiveAuth: { source: 'spec', schemes: [] },
       isDeclaredPublic: false,
       parameters: [],
       tags: [],

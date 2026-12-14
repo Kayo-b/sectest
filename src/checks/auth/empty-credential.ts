@@ -71,7 +71,7 @@ export const emptyCredentialCheck: ActiveCheck = {
           return;
         }
 
-        const schemes = uniqueSchemes(op.effectiveSecurity.flat());
+        const schemes = uniqueSchemes(op.effectiveAuth.schemes);
         for (const scheme of schemes) {
           const variants = buildEmptyVariants(scheme);
           for (const variant of variants) {
@@ -94,6 +94,7 @@ export const emptyCredentialCheck: ActiveCheck = {
                   path: op.pathTemplate,
                   operationId: op.operationId,
                 },
+                authSource: op.effectiveAuth.source,
                 message: `Protected operation ${op.method} ${op.pathTemplate} accepted an empty/blank credential (${variant.label} for scheme "${scheme.name}") and returned ${status}`,
                 remediation:
                   'Reject empty or whitespace-only API keys and authorization tokens explicitly before validation, returning 401 or 403.',

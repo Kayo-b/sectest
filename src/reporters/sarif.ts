@@ -86,6 +86,7 @@ export const sarifReporter: Reporter = {
               severity: f.severity,
               layer: f.layer,
               operationId: f.operation.operationId,
+              ...(f.authSource ? { authSource: f.authSource } : {}),
               remediation: f.remediation,
               evidence: f.evidence,
             },

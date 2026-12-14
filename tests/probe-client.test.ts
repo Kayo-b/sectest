@@ -16,6 +16,7 @@ const sampleOp: SurfaceOperation = {
   pathTemplate: '/users',
   resolvedPath: '/users',
   effectiveSecurity: [],
+  effectiveAuth: { source: 'spec', schemes: [] },
   isDeclaredPublic: false,
   parameters: [],
   tags: [],

@@ -59,6 +59,10 @@ function makeSurface(): TargetSurface {
           { name: 'accountId', in: 'path', required: true, schema: { type: 'string' } },
         ],
         effectiveSecurity: [[{ name: 'bearerAuth', kind: 'http-bearer', scheme: 'bearer' }]],
+        effectiveAuth: {
+          source: 'spec',
+          schemes: [{ name: 'bearerAuth', kind: 'http-bearer', scheme: 'bearer' }],
+        },
         isDeclaredPublic: false,
         tags: ['accounts'],
       },

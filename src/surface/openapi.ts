@@ -1,5 +1,11 @@
 import SwaggerParser from '@apidevtools/swagger-parser';
-import type { ResolvedDomainContract, PublicRouteConfig } from '../config/schema.js';
+import {
+  formatDeclaredAuthSelector,
+  pathMatchesSegmentPrefix,
+  type DeclaredAuthEntryConfig,
+  type PublicRouteConfig,
+  type ResolvedDomainContract,
+} from '../config/schema.js';
 import { SectestError } from '../engine/types.js';
 import {
   ALL_HTTP_METHODS,
@@ -11,6 +17,7 @@ import {
   type ResolvedSecurityScheme,
   type SecurityRequirementSet,
   type SurfaceOperation,
+  type SurfaceWarning,
   type TargetSurface,
 } from './types.js';
 import { materializePath } from './sentinels.js';
@@ -292,6 +299,112 @@ function findPublicRoute(
   );
 }
 
+function deduplicateSchemes(schemes: ResolvedSecurityScheme[]): ResolvedSecurityScheme[] {
+  const seen = new Map<string, ResolvedSecurityScheme>();
+  for (const s of schemes) {
+    const key = `${s.kind}:${s.in ?? ''}:${s.paramName ?? s.name}`;
+    if (!seen.has(key)) {
+      seen.set(key, s);
+    }
+  }
+  return Array.from(seen.values());
+}
+
+function declaredAuthToScheme(entry: DeclaredAuthEntryConfig): ResolvedSecurityScheme {
+  if (entry.scheme === 'api-key') {
+    const headerName = entry.header!;
+    return {
+      name: `declared:api-key:${headerName}`,
+      kind: 'apiKey',
+      in: 'header',
+      paramName: headerName,
+    };
+  }
+  if (entry.scheme === 'basic') {
+    return {
+      name: 'declared:basic',
+      kind: 'http-basic',
+      scheme: 'basic',
+      in: 'header',
+      paramName: 'Authorization',
+    };
+  }
+  return {
+    name: 'declared:bearer',
+    kind: 'http-bearer',
+    scheme: 'bearer',
+    in: 'header',
+    paramName: 'Authorization',
+  };
+}
+
+function matchesDeclaredAuth(
+  op: SurfaceOperation,
+  entry: DeclaredAuthEntryConfig,
+): boolean {
+  if (entry.operationId) {
+    return op.operationId === entry.operationId;
+  }
+  if (entry.method && entry.path) {
+    return (
+      op.method === entry.method &&
+      normalizePath(op.pathTemplate) === normalizePath(entry.path)
+    );
+  }
+  if (entry.pathPrefix) {
+    return pathMatchesSegmentPrefix(op.pathTemplate, entry.pathPrefix);
+  }
+  return false;
+}
+
+function applyDeclaredAuthOverrides(
+  operations: SurfaceOperation[],
+  declaredAuth: DeclaredAuthEntryConfig[],
+): SurfaceWarning[] {
+  const warnings: SurfaceWarning[] = [];
+
+  for (const entry of declaredAuth) {
+    const selector = formatDeclaredAuthSelector(entry);
+    const matched = operations.filter((op) => matchesDeclaredAuth(op, entry));
+
+    if (matched.length === 0) {
+      throw new SectestError(
+        `declaredAuth entry (${selector}) matched zero operations in OpenAPI specification`,
+        'CONFIG_INVALID',
+        2,
+      );
+    }
+
+    for (const op of matched) {
+      if (op.isDeclaredPublic) {
+        throw new SectestError(
+          `declaredAuth entry (${selector}) conflicts with publicRoutes entry (${op.method} ${op.pathTemplate})`,
+          'CONFIG_INVALID',
+          2,
+        );
+      }
+
+      if (op.effectiveSecurity.length > 0) {
+        warnings.push({
+          code: 'DECLARED_AUTH_REDUNDANT',
+          selector,
+          message: `declaredAuth entry (${selector}) is redundant for ${op.method} ${op.pathTemplate}: OpenAPI spec already declares security; spec security is used`,
+        });
+        continue;
+      }
+
+      const declaredScheme = declaredAuthToScheme(entry);
+      const existing = op.effectiveAuth.source === 'contract' ? op.effectiveAuth.schemes : [];
+      op.effectiveAuth = {
+        source: 'contract',
+        schemes: deduplicateSchemes([...existing, declaredScheme]),
+      };
+    }
+  }
+
+  return warnings;
+}
+
 export async function discoverTargetSurface(
   contract: ResolvedDomainContract,
 ): Promise<TargetSurface> {
@@ -352,6 +465,10 @@ export async function discoverTargetSurface(
         resolvedPath,
         operationId: op.operationId,
         effectiveSecurity,
+        effectiveAuth: {
+          source: 'spec',
+          schemes: deduplicateSchemes(effectiveSecurity.flat()),
+        },
         isDeclaredPublic: Boolean(publicEntry),
         publicReason: publicEntry?.reason,
         parameters,
@@ -361,6 +478,8 @@ export async function discoverTargetSurface(
     }
   }
 
+  const warnings = applyDeclaredAuthOverrides(operations, contract.declaredAuth ?? []);
+
   return {
     targetName: contract.target.name,
     baseUrl: contract.target.baseUrl,
@@ -368,5 +487,6 @@ export async function discoverTargetSurface(
     openApiVersion: doc.openapi,
     securitySchemes,
     operations,
+    warnings,
   };
 }

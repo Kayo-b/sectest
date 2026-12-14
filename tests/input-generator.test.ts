@@ -21,6 +21,7 @@ describe('input probe generator', () => {
       resolvedPath: '/v1/notes/0',
       operationId: 'updateNote',
       effectiveSecurity: [],
+      effectiveAuth: { source: 'spec', schemes: [] },
       isDeclaredPublic: false,
       parameters: [
         { name: 'noteId', in: 'path', required: true, schema: { type: 'integer' } },
@@ -89,6 +90,7 @@ describe('input probe generator', () => {
       pathTemplate: '/v1/wide',
       resolvedPath: '/v1/wide',
       effectiveSecurity: [],
+      effectiveAuth: { source: 'spec', schemes: [] },
       isDeclaredPublic: false,
       parameters: [],
       requestBody: {

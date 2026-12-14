@@ -345,4 +345,114 @@ exploratory:
       exitCode: 2,
     });
   });
+
+  it('validates declaredAuth selectors, schemes, required reason, and publicRoutes overlaps', async () => {
+    const valid = await writeTempContract(`
+target:
+  name: gateway-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+publicRoutes:
+  - method: GET
+    path: /health
+    reason: Health check
+declaredAuth:
+  - operationId: listProfiles
+    scheme: api-key
+    header: x-api-key
+    reason: Gateway enforces API key
+  - method: GET
+    path: /v1/orders
+    scheme: bearer
+    reason: Gateway enforces JWT
+  - pathPrefix: /v1/internal
+    scheme: basic
+    reason: Internal proxy enforces basic auth
+`);
+
+    const contract = await loadDomainContract(valid, {}, {});
+    expect(contract.declaredAuth).toHaveLength(3);
+    expect(contract.declaredAuth[0]).toMatchObject({
+      operationId: 'listProfiles',
+      scheme: 'api-key',
+      header: 'x-api-key',
+      reason: 'Gateway enforces API key',
+    });
+    expect(contract.declaredAuth[1]).toMatchObject({
+      method: 'GET',
+      path: '/v1/orders',
+      scheme: 'bearer',
+    });
+    expect(contract.declaredAuth[2]).toMatchObject({
+      pathPrefix: '/v1/internal',
+      scheme: 'basic',
+    });
+
+    const missingReason = await writeTempContract(`
+target:
+  name: gateway-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+declaredAuth:
+  - operationId: listProfiles
+    scheme: bearer
+`);
+    await expect(loadDomainContract(missingReason, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+    });
+
+    const missingApiKeyHeader = await writeTempContract(`
+target:
+  name: gateway-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+declaredAuth:
+  - operationId: listProfiles
+    scheme: api-key
+    reason: Gateway key
+`);
+    await expect(loadDomainContract(missingApiKeyHeader, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+    });
+
+    const multipleSelectors = await writeTempContract(`
+target:
+  name: gateway-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+declaredAuth:
+  - operationId: listProfiles
+    pathPrefix: /v1
+    scheme: bearer
+    reason: Ambiguous selector
+`);
+    await expect(loadDomainContract(multipleSelectors, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+    });
+
+    const publicOverlap = await writeTempContract(`
+target:
+  name: gateway-api
+  openapi: ./openapi.yaml
+  baseUrl: https://api.example.com
+publicRoutes:
+  - method: GET
+    path: /health
+    reason: Health check
+declaredAuth:
+  - method: GET
+    path: /health
+    scheme: api-key
+    header: x-api-key
+    reason: Conflicts with publicRoutes
+`);
+    await expect(loadDomainContract(publicOverlap, {}, {})).rejects.toMatchObject({
+      code: 'CONFIG_INVALID',
+      exitCode: 2,
+      message: expect.stringMatching(/GET \/health[\s\S]*publicRoutes/),
+    });
+  });
 });

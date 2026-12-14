@@ -76,7 +76,7 @@ export const invalidCredentialCheck: ActiveCheck = {
           return;
         }
 
-        const schemes = uniqueSchemes(op.effectiveSecurity.flat());
+        const schemes = uniqueSchemes(op.effectiveAuth.schemes);
         for (const scheme of schemes) {
           const probe = buildInvalidProbe(scheme);
           if (!probe) continue;
@@ -100,6 +100,7 @@ export const invalidCredentialCheck: ActiveCheck = {
                 path: op.pathTemplate,
                 operationId: op.operationId,
               },
+              authSource: op.effectiveAuth.source,
               message: `Protected operation ${op.method} ${op.pathTemplate} accepted an invalid credential (${probe.label} for scheme "${scheme.name}") and returned ${status}`,
               remediation:
                 'Verify token signature, issuer, expiration, and API key lookup fail closed with 401 or 403.',

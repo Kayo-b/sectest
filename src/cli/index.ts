@@ -178,9 +178,13 @@ export async function runCli(
       validateAuthzRulesAgainstSurface(contract.authz, surface);
       const publicCount = surface.operations.filter((o) => o.isDeclaredPublic).length;
       const undeclaredCount = surface.operations.filter(
-        (o) => !o.isDeclaredPublic && o.effectiveSecurity.length === 0,
+        (o) => !o.isDeclaredPublic && o.effectiveAuth.schemes.length === 0,
       ).length;
       const authzRuleCount = contract.authz?.rules.length ?? 0;
+
+      for (const warning of surface.warnings ?? []) {
+        io.stdout(`Warning [${warning.code}]: ${warning.message}`);
+      }
 
       io.stdout(
         `Valid contract "${surface.targetName}" (OpenAPI ${surface.openApiVersion}, stage=${contract.stage}, operations=${surface.operations.length}, declaredPublic=${publicCount}, undeclaredUnsecured=${undeclaredCount}, authzRules=${authzRuleCount})`,

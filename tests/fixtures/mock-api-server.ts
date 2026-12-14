@@ -78,6 +78,21 @@ export async function startMockApiServer(
     }
 
     if (mode === 'hardened') {
+      if (
+        url.pathname === '/gateway/profiles' ||
+        url.pathname === '/gateway/empty-key' ||
+        url.pathname === '/gateway/invalid-key'
+      ) {
+        if (apiKeyHeader === VALID_API_KEY) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true }));
+          return;
+        }
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+
       if (url.pathname === '/v1/idp/health') {
         if (apiKeyHeader === VALID_API_KEY) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -201,6 +216,41 @@ export async function startMockApiServer(
       }
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'unauthorized' }));
+      return;
+    }
+
+    // Vulnerable gateway-style routes (no security declared in gateway-openapi.yaml)
+    if (url.pathname === '/gateway/profiles') {
+      // Missing gateway API key enforcement on both GET and POST
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ profiles: [{ id: 'p1', name: 'example' }] }));
+      return;
+    }
+
+    if (url.pathname === '/gateway/empty-key') {
+      if (apiKeyHeader === undefined) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing api key' }));
+        return;
+      }
+      if (String(apiKeyHeader).trim() === '') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'forbidden' }));
+      return;
+    }
+
+    if (url.pathname === '/gateway/invalid-key') {
+      if (apiKeyHeader === undefined || String(apiKeyHeader).trim() === '') {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing api key' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
       return;
     }
 
