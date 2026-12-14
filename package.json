@@ -8,6 +8,11 @@
   "bin": {
     "sectest": "./dist/cli/index.js"
   },
+  "files": [
+    "dist",
+    "README.md",
+    "examples"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -16,6 +21,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

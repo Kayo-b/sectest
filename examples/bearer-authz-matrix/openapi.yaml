@@ -1,0 +1,50 @@
+openapi: 3.0.3
+info:
+  title: Example Multi-Tenant Bearer API
+  version: 1.0.0
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Service liveness status
+  /v1/accounts/{accountId}/users:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: listAccountUsers
+      responses:
+        '200':
+          description: Account user list
+  /v1/accounts/{accountId}/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+      - $ref: '#/components/parameters/UserId'
+    delete:
+      operationId: deleteAccountUser
+      responses:
+        '204':
+          description: User removed

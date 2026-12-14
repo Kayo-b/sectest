@@ -259,9 +259,64 @@ TARGET_BASE_URL=https://staging.example.com npx sectest run \
   -o results.xml
 ```
 
+## Install and Init
+
+Install a pinned release tarball or git tag in a consuming repository:
+
+```bash
+npm install --save-dev ./sectest-0.1.0.tgz
+npx sectest --version
+```
+
+Scaffold a starter contract (`sectest.yaml`) and environment variable list (`.env.example`) in the current directory:
+
+```bash
+npx sectest init
+```
+
+The scaffold defaults to `stage: test` and lists environment variable names without values. Existing files are left unchanged unless `--force` is passed.
+
+Two validated example contracts ship under `examples/`:
+- `examples/api-key-gateway/`: OpenAPI spec without security declarations, protected through `declaredAuth` with `x-api-key`.
+- `examples/bearer-authz-matrix/`: multi-tenant bearer API with personas and Layer 2 authorization rules.
+
+## CI Recipe
+
+Run validation before probing, export SARIF 2.1.0 for code scanning and JUnit XML for test reporting, and gate the pipeline on exit codes:
+
+```bash
+npx sectest validate -c sectest.yaml
+
+# Test-stage gate with SARIF 2.1.0 output
+npx sectest run -c sectest.yaml --stage test --layers auth,authz,hygiene --fail-on high --format sarif -o artifacts/sectest.sarif
+
+# Post-deploy production check (read-only HTTP methods only) with JUnit XML output
+npx sectest run -c sectest.yaml --stage prod --layers auth,hygiene --fail-on high --format junit -o artifacts/sectest-junit.xml
+```
+
+CI pipelines interpret exit codes as follows:
+- `0`: pass; no active findings meet or exceed `failOn`.
+- `1`: fail; one or more active findings meet or exceed `failOn`.
+- `2`: error; invalid contract, invalid OpenAPI spec, stage guardrail violation, or transport/TLS error.
+
+Upload `artifacts/sectest.sarif` to the security scanner tab and `artifacts/sectest-junit.xml` to the CI test summary even when the command exits with code `1`.
+
+## Contract Ownership Model
+
+- The standalone `sectest` repository is the single source of engine code, rule IDs, and fingerprint logic.
+- Consuming repositories, QA harnesses, and CI jobs pin a semver tag or commit. Consumers do not fork or patch copies of the engine.
+- Domain teams own `sectest.yaml` in their service or test repositories, including `publicRoutes`, `declaredAuth`, `personas` (environment variable names only), `authz` rules, and expiring `baseline` entries.
+- Changes to rule IDs or fingerprint inputs require a major or minor semver bump and release notes because existing baselines depend on them.
+
+## Agent Plugin
+
+The repository provides `.claude-plugin/plugin.json` and the `sectest-run` skill under `skills/sectest-run/SKILL.md`. The skill locates `sectest.yaml`, runs `sectest validate`, defaults to `--stage test`, asks for explicit confirmation before any `--stage prod` run, and never reads or prints credential values.
+
 ## CLI Reference
 
 ```text
+sectest --version
+sectest init [--force]
 sectest validate -c <file>
 
 sectest run -c <file>

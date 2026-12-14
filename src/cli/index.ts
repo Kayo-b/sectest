@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Command, CommanderError } from 'commander';
 import {
   createDefaultRegistry,
@@ -19,6 +20,7 @@ import {
   type Stage,
   type ZapExecutor,
 } from '../index.js';
+import { scaffoldContractFiles } from './init.js';
 
 const VALID_STAGES = new Set<Stage>(['prod', 'test']);
 const VALID_SEVERITIES = new Set<Severity>(['critical', 'high', 'medium', 'low', 'info']);
@@ -26,6 +28,7 @@ const VALID_SEVERITIES = new Set<Severity>(['critical', 'high', 'medium', 'low',
 export interface CliIo {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  cwd?: string;
   env?: Record<string, string | undefined>;
   now?: Date;
   zapExecutor?: ZapExecutor;
@@ -192,6 +195,19 @@ export async function runCli(
       exitCode = 0;
     });
 
+  program
+    .command('init')
+    .description('Scaffold a commented sectest.yaml contract and .env.example in the current directory')
+    .option('--force', 'Overwrite existing sectest.yaml and .env.example files', false)
+    .action(async (opts: { force: boolean }) => {
+      const result = await scaffoldContractFiles({
+        cwd: io.cwd ?? process.cwd(),
+        force: opts.force,
+      });
+      io.stdout(`Created scaffold files: ${result.createdFiles.map((f) => path.basename(f)).join(', ')}`);
+      exitCode = 0;
+    });
+
   try {
     await program.parseAsync(argv, { from: 'user' });
     return exitCode;
@@ -212,11 +228,19 @@ export async function runCli(
   }
 }
 
-const isMain =
-  process.argv[1] !== undefined &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+function isCliEntrypoint(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      fsSync.realpathSync(process.argv[1]) ===
+      fsSync.realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+  }
+}
 
-if (isMain) {
+if (isCliEntrypoint()) {
   runCli(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
   });

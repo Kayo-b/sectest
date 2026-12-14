@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: Example API-Key Gateway Service
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service liveness status
+  /v1/profiles:
+    get:
+      operationId: listProfiles
+      responses:
+        '200':
+          description: Profile list
+    post:
+      operationId: createProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - displayName
+              properties:
+                displayName:
+                  type: string
+                  maxLength: 80
+      responses:
+        '201':
+          description: Profile created
+  /v1/profiles/{profileId}:
+    get:
+      operationId: getProfile
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Profile details

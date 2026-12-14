@@ -1,0 +1,36 @@
+# Example contract for an API protected by an API gateway API key
+# when the OpenAPI specification omits security declarations.
+
+target:
+  name: example-api-key-gateway
+  openapi: ./openapi.yaml
+  baseUrl: https://staging.example.com
+
+stage: test
+
+publicRoutes:
+  - method: GET
+    path: /health
+    reason: Load balancer liveness probe
+
+declaredAuth:
+  - pathPrefix: /v1
+    scheme: api-key
+    header: x-api-key
+    reason: API gateway requires x-api-key on all v1 routes
+
+personas:
+  gateway_client:
+    type: api-key-env
+    in: header
+    name: x-api-key
+    env: SECTEST_GATEWAY_API_KEY
+    role: client
+
+policy:
+  failOn: high
+
+http:
+  timeoutMs: 10000
+  concurrency: 5
+  delayMs: 0

@@ -1,0 +1,12 @@
+{
+  "name": "sectest",
+  "version": "0.1.0",
+  "description": "Validate and run sectest domain security contracts from agent sessions.",
+  "skills": [
+    "./skills/sectest-run"
+  ],
+  "compatibility": {
+    "sectestCliRange": "^0.1.0",
+    "node": ">=20.0.0"
+  }
+}

@@ -17,7 +17,9 @@ import { evaluatePolicyGate } from './policy/gate.js';
 import { BUILT_IN_REPORTERS } from './reporters/index.js';
 import type { Layer, PersonaMeta, RunReport } from './engine/types.js';
 
-export const TOOL_VERSION = '0.1.0';
+import { TOOL_VERSION } from './version.js';
+
+export { TOOL_VERSION };
 
 export * from './surface/types.js';
 export * from './engine/types.js';
